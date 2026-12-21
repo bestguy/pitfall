@@ -2777,6 +2777,9 @@
             <option value="44">Room 44 — Silver bars</option>
             <option value="52">Room 52 — Money bag</option>
           </select>
+          <button id="scrollBtn" title="Toggle continuous scrolling vs classic flip-screen (C)">
+            Continuous: On
+          </button>
           <button id="soundBtn" title="Toggle sound effects (M)">
             Sound: On
           </button>
@@ -2792,7 +2795,7 @@
         <span>
           <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> run ·
           <kbd>Space</kbd> jump · <kbd>↑</kbd><kbd>↓</kbd> or <kbd>W</kbd><kbd>S</kbd> ladder / drop vine ·
-          <kbd>M</kbd> sound · <kbd>P</kbd> pause · <kbd>R</kbd> restart · <kbd>H</kbd> hitboxes · Gamepad supported
+          <kbd>M</kbd> sound · <kbd>C</kbd> continuous · <kbd>P</kbd> pause · <kbd>R</kbd> restart · <kbd>H</kbd> hitboxes · Gamepad supported
         </span>
         <a href="visualizer.html">Open scene visualizer →</a>
       </div>
@@ -4255,6 +4258,17 @@
 
       let debugMode = q.get("debug") === "1" || q.get("hitboxes") === "1";
       let showHitboxes = q.get("hitboxes") === "1";
+      let continuousMode = true;
+      try {
+        if (
+          typeof localStorage !== "undefined" &&
+          localStorage.getItem("pitfall_continuous") === "0"
+        ) {
+          continuousMode = false;
+        }
+      } catch {}
+      if (q.get("continuous") === "0") continuousMode = false;
+      else if (q.get("continuous") === "1") continuousMode = true;
 
       function setDebugMode(on) {
         debugMode = on;
@@ -4304,6 +4318,7 @@
         logSpawners: new Map(), // roomIdx -> { nextSpawn }
         scorpions: new Map(), // roomIdx -> { x, homeX, dir }
         quicksandOpen: 1,
+        classicObjX: 124,
       };
 
       const run = {
@@ -4391,6 +4406,11 @@
       }
 
       function updateCamera(snap = false) {
+        if (!continuousMode) {
+          const r = run.swing ? run.vineRoom : currentRoomIdx();
+          cam.x = r * ROOM_W;
+          return;
+        }
         const look = run.face >= 0 ? 112 : 208;
         const target = wrapX(run.x - look);
         if (snap) {
@@ -4403,6 +4423,64 @@
         }
       }
 
+      function syncClassicLogs(r) {
+        world.logs = [];
+        const d = roomData(r);
+        if (!d.hazard || d.objectType >= 4) return;
+        const turn = -(game.frameCnt * 6);
+        for (const off of COPIES[d.objectType]) {
+          const x = (world.classicObjX + off) % 160;
+          world.logs.push({ wx: wrapX(r * ROOM_W + 2 * x + 8), turn });
+          if (x > 146) {
+            world.logs.push({
+              wx: wrapX(r * ROOM_W + 2 * (x - 160) + 8),
+              turn,
+            });
+          }
+        }
+      }
+
+      function seedClassicRoom(r) {
+        world.classicObjX = 124;
+        world.logSpawners.clear();
+        world.scorpions.clear();
+        syncClassicLogs(r);
+        if (!roomData(r).ladder) {
+          const hx = r * ROOM_W + 160;
+          world.scorpions.set(r, {
+            x: hx,
+            homeX: hx,
+            dir: wrapDelta(run.x, hx) >= 0 ? 1 : -1,
+          });
+        }
+      }
+
+      function setContinuousMode(on) {
+        continuousMode = !!on;
+        try {
+          if (typeof localStorage !== "undefined") {
+            localStorage.setItem("pitfall_continuous", continuousMode ? "1" : "0");
+          }
+        } catch {}
+        const r = run.swing ? run.vineRoom : currentRoomIdx();
+        if (!continuousMode && !run.swing) {
+          const lx = wrapX(run.x) - r * ROOM_W;
+          if (lx < 8 || lx > 312) {
+            run.x = wrapX(r * ROOM_W + Math.min(312, Math.max(8, lx)));
+          }
+        }
+        world.logs = [];
+        world.logSpawners.clear();
+        world.scorpions.clear();
+        if (!run.swing) game.swingTrails = [];
+        updateCamera(true);
+        if (continuousMode) seedVisibleLogSpawners();
+        else seedClassicRoom(r);
+        syncCurrentByte();
+        updateButtons();
+        paint();
+      }
+
       function warpToRoom(roomIdx, localX = 40) {
         const r = wrapRoom(roomIdx);
         resetHarry(r * ROOM_W + localX, false, 0);
@@ -4413,7 +4491,8 @@
         SFX.stopVine();
         cam.x = wrapX(r * ROOM_W);
         game.byte = rooms[r];
-        seedVisibleLogSpawners();
+        if (continuousMode) seedVisibleLogSpawners();
+        else seedClassicRoom(r);
         updateFooter();
       }
 
@@ -4492,6 +4571,10 @@
 
       // Rooms whose [0..320] span overlaps the viewport (plus margin)
       function visibleRooms() {
+        if (!continuousMode) {
+          const r = run.swing ? run.vineRoom : currentRoomIdx();
+          return [{ r, sx: 0, d: roomData(r) }];
+        }
         const base = Math.floor(cam.x / ROOM_W);
         const out = [];
         for (let dr = -1; dr <= 2; dr++) {
@@ -4522,6 +4605,15 @@
       }
 
       function updateRollingLogs() {
+        if (!continuousMode) {
+          const r = run.swing ? run.vineRoom : currentRoomIdx();
+          const d = roomData(r);
+          if (d.hazard && d.objectType < 4) {
+            world.classicObjX = (world.classicObjX - 0.5 + 160) % 160;
+          }
+          syncClassicLogs(r);
+          return;
+        }
         const centerWX = wrapX(cam.x + ROOM_W / 2);
         const centerR = roomIdxAt(centerWX);
 
@@ -4573,6 +4665,31 @@
       }
 
       function updateScorpions() {
+        if (!continuousMode) {
+          const r = run.swing ? run.vineRoom : currentRoomIdx();
+          const d = roomData(r);
+          for (const key of world.scorpions.keys()) {
+            if (key !== r) world.scorpions.delete(key);
+          }
+          if (d.ladder) {
+            world.scorpions.delete(r);
+            return;
+          }
+          let sc = world.scorpions.get(r);
+          if (!sc) {
+            const hx = r * ROOM_W + 160;
+            sc = { x: hx, homeX: hx, dir: wrapDelta(run.x, hx) >= 0 ? 1 : -1 };
+            world.scorpions.set(r, sc);
+          }
+          const dx = wrapDelta(run.x, sc.x);
+          if (Math.abs(dx) > 1) sc.dir = dx >= 0 ? 1 : -1;
+          if (Math.abs(dx) > SCORPION_SPEED) {
+            const lx =
+              wrapDelta(sc.x, r * ROOM_W) + Math.sign(dx) * SCORPION_SPEED;
+            sc.x = wrapX(r * ROOM_W + Math.min(300, Math.max(20, lx)));
+          }
+          return;
+        }
         const roomsVis = visibleRooms();
         const activeRooms = new Set();
         const wallXs = [];
@@ -4877,8 +4994,9 @@
           return;
         }
 
-        // 6. Normal movement & jumping (unified 1:1 world x)
+        // 6. Normal movement & jumping (unified world x)
         const x0 = run.x;
+        const prevR = roomIdxAt(x0);
         const dir = run.jump < 0 && run.stumbleLock ? 0 : rawDir;
         const canJump = !run.stumble && !run.stumbleLock;
 
@@ -4904,8 +5022,10 @@
             const len = vineLength(game.frameCnt);
             const top = runGround() - (RUN_TALLEST * RUN_HEIGHT) / 494 - runLift();
             const baseR = roomIdxAt(run.x);
+            const vineOffsets = continuousMode ? [-1, 0, 1] : [0];
             let caught = false;
-            for (let dr = -1; dr <= 1 && !caught; dr++) {
+            for (const dr of vineOffsets) {
+              if (caught) break;
               const vr = wrapRoom(baseR + dr);
               if (!roomData(vr).vine) continue;
               const vineWX = vr * ROOM_W + VINE.x;
@@ -4952,11 +5072,12 @@
         input.wantDrop = false;
         run.moving = dir !== 0;
 
-        // 7. Brick wall collision underground across nearby rooms
+        // 7. Brick wall collision underground across nearby rooms (or active room in Classic)
         if (run.under) {
-          const baseR = roomIdxAt(run.x);
-          for (let dr = -1; dr <= 1; dr++) {
-            const r = wrapRoom(baseR + dr);
+          const wallRooms = continuousMode
+            ? [-1, 0, 1].map((dr) => wrapRoom(roomIdxAt(run.x) + dr))
+            : [prevR];
+          for (const r of wallRooms) {
             const d = roomData(r);
             if (!d.ladder) continue;
             const wall = r * ROOM_W + 2 * (d.wallRight ? 136 : 17);
@@ -4974,6 +5095,19 @@
               if (run.jump >= 0 && run.jumpDir < 0) run.jumpDir = 1;
               SFX.wall();
             }
+          }
+        }
+
+        // Classic flip-screen room transitions (1x surface, 3x underground)
+        if (!continuousMode) {
+          const dxLocal = wrapDelta(run.x, prevR * ROOM_W);
+          if (dxLocal < 8 || dxLocal > 312) {
+            const step = (dxLocal < 8 ? -1 : 1) * (run.under ? 3 : 1);
+            const nextR = wrapRoom(prevR + step);
+            run.x = wrapX(nextR * ROOM_W + (dxLocal < 8 ? 312 : 8));
+            game.swingTrails = [];
+            SFX.stopVine();
+            seedClassicRoom(nextR);
           }
         }
 
@@ -5079,7 +5213,8 @@
 
           // Room-anchored surface items (treasures, stationary logs, fire, cobra)
           const r0 = roomIdxAt(run.x);
-          for (let dr = -1; dr <= 1; dr++) {
+          const itemOffsets = continuousMode ? [-1, 0, 1] : [0];
+          for (const dr of itemOffsets) {
             const r = wrapRoom(r0 + dr);
             const d = roomData(r);
             const b = rooms[r];
@@ -5615,6 +5750,10 @@
       }
 
       function updateButtons() {
+        $("scrollBtn").textContent = continuousMode
+          ? "Continuous: On"
+          : "Continuous: Off";
+        $("scrollBtn").classList.toggle("active", continuousMode);
         $("soundBtn").textContent = SFX.muted ? "Sound: Off" : "Sound: On";
         $("soundBtn").classList.toggle("active", !SFX.muted);
         $("hitboxesBtn").classList.toggle("active", showHitboxes);
@@ -5677,6 +5816,11 @@
           e.preventDefault();
           SFX.toggleMute();
           updateButtons();
+          return;
+        }
+        if (lower === "c") {
+          e.preventDefault();
+          setContinuousMode(!continuousMode);
           return;
         }
         if (lower === "h" && debugMode) {
@@ -5754,6 +5898,10 @@
         input.left = input.right = input.up = input.down = false;
       });
 
+      $("scrollBtn").addEventListener("click", () => {
+        blurFocused();
+        setContinuousMode(!continuousMode);
+      });
       $("soundBtn").addEventListener("click", () => {
         blurFocused();
         SFX.toggleMute();
