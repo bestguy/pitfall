@@ -2908,6 +2908,22 @@
             )
           : [];
 
+      // Continuous 255-room circular world ring
+      const ROOM_W = 320;
+      const WORLD_ROOMS = 255;
+      const WORLD_W = ROOM_W * WORLD_ROOMS; // 81,600 canvas units
+      const DECODED = rooms.map(decode);
+      const wrapRoom = (r) => ((r % WORLD_ROOMS) + WORLD_ROOMS) % WORLD_ROOMS;
+      const roomData = (r) => DECODED[wrapRoom(r)];
+      const wrapX = (x) => ((x % WORLD_W) + WORLD_W) % WORLD_W;
+      const wrapDelta = (a, b) => {
+        const d = wrapX(a - b);
+        return d >= WORLD_W / 2 ? d - WORLD_W : d;
+      };
+      const roomIdxAt = (wx) => Math.floor(wrapX(wx) / ROOM_W);
+      const stationaryLogLocalXs = (objType) =>
+        objType === 4 ? [256] : [64, 256, 308];
+
       // ================================================================ ILLUSTRATED ART GEOMETRY
       const PAL = {
         ink: "#2a2118",
@@ -3077,6 +3093,9 @@
         const all = [];
         for (let i = 0; i + 3 < pts.length; i += 3)
           all.push(pts.slice(i, i + 4));
+        // Enforce horizontal tangents at x=0 and x=320 so consecutive 320-wide tiles join C1-smoothly
+        all[0][1][1] = EDGE_Y;
+        all[all.length - 1][2][1] = EDGE_Y;
         const mix = (a, b, t) => [
           a[0] + (b[0] - a[0]) * t,
           a[1] + (b[1] - a[1]) * t,
@@ -3113,21 +3132,27 @@
                 ...all.slice(A.i + 1, B.i),
                 split(all[B.i], B.t)[0],
               ];
-        const P = (p, dy = 0) => `${n2(p[0])} ${n2(p[1] + dy)}`;
+        const P = (p, dy = 0, ox = 0) => `${n2(p[0] + ox)} ${n2(p[1] + dy)}`;
         return {
           drop: EDGE.drop * k,
           all,
           front,
           P,
-          fwd: (segs, dy = 0) =>
+          fwd: (segs, dy = 0, ox = 0) =>
             segs
-              .map((s) => `C${P(s[1], dy)} ${P(s[2], dy)} ${P(s[3], dy)}`)
+              .map(
+                (s) =>
+                  `C${P(s[1], dy, ox)} ${P(s[2], dy, ox)} ${P(s[3], dy, ox)}`,
+              )
               .join(""),
-          rev: (segs, dy = 0) =>
+          rev: (segs, dy = 0, ox = 0) =>
             segs
               .slice()
               .reverse()
-              .map((s) => `C${P(s[2], dy)} ${P(s[1], dy)} ${P(s[0], dy)}`)
+              .map(
+                (s) =>
+                  `C${P(s[2], dy, ox)} ${P(s[1], dy, ox)} ${P(s[0], dy, ox)}`,
+              )
               .join(""),
         };
       })();
@@ -3341,8 +3366,8 @@
         (VINE.ground - Math.max(vineState(frame).lean / 8 + 5, 10) - VINE.top) /
         Math.cos(vineAngle(frame));
       const vineTurning = (frame) => vineState(frame).turning;
-      const vinePoint = (ang, r) => [
-        VINE.x + r * Math.sin(ang),
+      const vinePoint = (ang, r, vx = VINE.x) => [
+        vx + r * Math.sin(ang),
         VINE.top + r * Math.cos(ang),
       ];
       const VINE_ART = {
@@ -3384,12 +3409,12 @@
         cy: -73.7,
         r: 167.1,
       };
-      function swingPlace(frame, flip) {
+      function swingPlace(frame, flip, vx = VINE.x) {
         const ang = vineAngle(frame);
         const k = RUN_HEIGHT / 494 / RUN_SWING.scale,
           side = flip ? -1 : 1;
         const turn = -(ang - side * RUN_SWING.lean),
-          [gx, gy] = vinePoint(ang, vineLength(frame) - RUN_SWING_HOLD);
+          [gx, gy] = vinePoint(ang, vineLength(frame) - RUN_SWING_HOLD, vx);
         return {
           k,
           side,
@@ -3428,46 +3453,59 @@
           );
         },
 
-        ground: (holes) => {
+        ground: (holes, camX = 0) => {
           const cut = holes.map(([x, w]) => holeGeom(x, w).mouth).join("");
           const g = edgeGeom,
             { P, fwd, rev, drop } = g;
-          const first = g.all[0][0],
-            last = g.all[g.all.length - 1][3];
-          const band = (segs) =>
-            `M${P(segs[0][0])}${fwd(segs)}L${P(segs[segs.length - 1][3], drop)}${rev(segs, drop)}Z`;
+          const ox0 = -(((camX % ROOM_W) + ROOM_W) % ROOM_W);
+          const ox1 = ox0 + ROOM_W;
+          const first0 = g.all[0][0];
+          const last1 = g.all[g.all.length - 1][3];
+          const topFwd = fwd(g.all, 0, ox0) + fwd(g.all, 0, ox1);
+          const topRev = rev(g.all, 0, ox1) + rev(g.all, 0, ox0);
+          const botFwd = fwd(g.all, drop, ox0) + fwd(g.all, drop, ox1);
+          const botRev = rev(g.all, drop, ox1) + rev(g.all, drop, ox0);
+          const frontBand = (ox) =>
+            `M${P(g.front[0][0], 0, ox)}${fwd(g.front, 0, ox)}L${P(g.front[g.front.length - 1][3], drop, ox)}${rev(g.front, drop, ox)}Z`;
           let s =
-            `<path fill-rule="evenodd" d="M0 ${HORIZON}H320L${P(last)}${rev(g.all)}Z${cut}" fill="${PAL.ground}"/>` +
-            `<path d="${band(g.all)}" fill="${PAL.earth}"/>` +
-            `<path d="M0 ${HORIZON}H320M${P(first)}${fwd(g.all)}M${P(first, drop)}${fwd(g.all, drop)}" fill="none" ${INK}/>` +
-            `<path d="${band(g.front)}" fill="${PAL.earth}" ${INK}/>`;
+            `<path fill-rule="evenodd" d="M${n2(ox0)} ${HORIZON}H${n2(ox1 + ROOM_W)}L${P(last1, 0, ox1)}${topRev}Z${cut}" fill="${PAL.ground}"/>` +
+            `<path d="M${P(first0, 0, ox0)}${topFwd}L${P(last1, drop, ox1)}${botRev}Z" fill="${PAL.earth}"/>` +
+            `<path d="M0 ${HORIZON}H320M${P(first0, 0, ox0)}${topFwd}M${P(first0, drop, ox0)}${botFwd}" fill="none" ${INK}/>` +
+            `<path d="${frontBand(ox0)}" fill="${PAL.earth}" ${INK}/>` +
+            `<path d="${frontBand(ox1)}" fill="${PAL.earth}" ${INK}/>`;
           for (const [x, w] of holes)
             s += `<path d="${holeGeom(x, w).mouth}" fill="none" ${INK}/>`;
           return s;
         },
 
-        canopy: (pat, trunks) => {
-          const edge = (step, base, amp, dip, seed) => {
-            const over = 3 * step;
-            let d = `M${-over} ${-over}`;
-            for (let i = -3, x = -over; x <= 320 + over; i++, x += step) {
-              let y = base + amp * noise(i, seed) - (i % 2 ? amp * 0.7 : 0);
-              for (const cx of trunks) {
-                const dist = Math.abs(x - cx);
-                if (dist < 26) y += dip * (1 - dist / 26);
-              }
-              const jx =
-                x + (noise(i, seed + 40) - 0.5) * 2 * CANOPY_LEAN * step;
-              d += `L${n2(jx)} ${n2(y)}`;
+        // Continuous seamless canopy across world x, dipping smoothly over all visible trunks
+        canopy: (camX, trunks) => {
+          const step = 2,
+            base = 37,
+            amp = 6,
+            dip = 9;
+          const i0 = Math.floor((camX - 10) / step);
+          const i1 = Math.ceil((camX + 330) / step);
+          const worldSteps = WORLD_W / step;
+          let d = `M-12 -12`;
+          for (let i = i0; i <= i1; i++) {
+            const wi = ((i % worldSteps) + worldSteps) % worldSteps;
+            const sx = i * step - camX;
+            let y = base + amp * noise(wi, 7) - (wi & 1 ? amp * 0.7 : 0);
+            for (const cx of trunks) {
+              const dist = Math.abs(sx - cx);
+              if (dist < 26) y += dip * (1 - dist / 26);
             }
-            return d + `L${320 + over} ${-over}Z`;
-          };
-          return `<path d="${edge(2, 37, 6, 9, pat + 1)}" fill="${PAL.foliage}" ${INK}/>`;
+            const jx =
+              sx + (noise(wi, 47) - 0.5) * 2 * CANOPY_LEAN * step;
+            d += `L${n2(jx)} ${n2(y)}`;
+          }
+          return `<path d="${d}L332 -12Z" fill="${PAL.foliage}" ${INK}/>`;
         },
 
         tree: () => `<use href="#tree" x="0" y="0" width="24" height="62"/>`,
 
-        vine: (frame) => {
+        vine: (frame, vx = VINE.x) => {
           const A = VINE_ART,
             v = vineState(frame),
             ang = vineAngle(frame),
@@ -3511,7 +3549,7 @@
             return `<path d="M${at(0, 0)} C${at(0.24, 0.3)} ${at(0.72, 0.13)} ${at(1, 0)} C${at(0.73, -0.3)} ${at(0.3, -0.12)} ${at(0, 0)} Z" fill="${PAL.vineLeaf}" ${INK}/>`;
           };
           return (
-            `<g transform="translate(${VINE.x} ${VINE.top}) rotate(${n2((-ang * 180) / Math.PI)})">` +
+            `<g transform="translate(${n2(vx)} ${VINE.top}) rotate(${n2((-ang * 180) / Math.PI)})">` +
             `<path d="${rope}" fill="${PAL.vine}" ${INK}/>${A.leaves
               .filter((l) => l[0] < L)
               .map(leaf)
@@ -3519,17 +3557,17 @@
           );
         },
 
-        pond: (open, blue) => {
+        pond: (open, blue, cx = 160) => {
           if (open <= 0) return "";
           const rx = 64 * open,
             ry = 6.6 * Math.min(1, 0.35 + open);
           const fill = blue ? PAL.water : PAL.tar,
             hi = blue ? PAL.waterLight : PAL.tarLight;
           let s =
-            `<path d="${blobPath(160, 107.6, rx + 1.6, ry + 0.9, 1)}" fill="${PAL.groundRim}" ${INK}/>` +
-            `<path d="${blobPath(160, 108.4, rx, ry - 0.3, 1)}" fill="${fill}" ${INK}/>`;
+            `<path d="${blobPath(cx, 107.6, rx + 1.6, ry + 0.9, 1)}" fill="${PAL.groundRim}" ${INK}/>` +
+            `<path d="${blobPath(cx, 108.4, rx, ry - 0.3, 1)}" fill="${fill}" ${INK}/>`;
           if (open > 0.6)
-            s += `<path d="M${160 - rx * 0.62} 106.2h9M${160 + rx * 0.3} 105.4h12M${160 - rx * 0.2} 111.6h10M${160 + rx * 0.5} 110.6h7" fill="none" stroke="${hi}" stroke-width="0.7" stroke-linecap="round"/>`;
+            s += `<path d="M${n2(cx - rx * 0.62)} 106.2h9M${n2(cx + rx * 0.3)} 105.4h12M${n2(cx - rx * 0.2)} 111.6h10M${n2(cx + rx * 0.5)} 110.6h7" fill="none" stroke="${hi}" stroke-width="0.7" stroke-linecap="round"/>`;
           return s;
         },
 
@@ -3614,8 +3652,8 @@
           return `<g style="--sw:${n2(SW / k)}"${op}${flip ? ` transform="translate(${n2(2 * x)} 0) scale(-1 1)"` : ""}><use href="#run-${n}" x="${n2(x - fr.x * k)}" y="${n2(line - lift - ground * k)}" width="${n2(w * k)}" height="${n2(ht * k)}"/></g>`;
         },
 
-        swinger: (frame, flip = false) => {
-          const p = swingPlace(frame, flip),
+        swinger: (frame, flip = false, vx = VINE.x) => {
+          const p = swingPlace(frame, flip, vx),
             [w, ht] = RUN_SWING.box;
           return (
             `<g style="--sw:${n2(SW / p.k)}" transform="translate(${n2(p.gx)} ${n2(p.gy)}) rotate(${n2(p.degrees)}) scale(${n2(p.side * p.k * 1000) / 1000} ${n2(p.k * 1000) / 1000}) translate(${-RUN_SWING.grip[0]} ${-RUN_SWING.grip[1]})">` +
@@ -3733,8 +3771,8 @@
           `<path d="M3.7 4.2 H12.3 M5.4 1.9 L6.6 4.2 L8.0 7.7 L9.4 4.2 L10.6 1.9" fill="none" ${INK_THIN}/>` +
           `<polygon points="5.4,1.9 10.6,1.9 12.3,4.2 8.0,7.7 3.7,4.2" fill="none" ${INK}/>`,
 
-        // 5-color box-art swing arc trails: true concentric circular SVG arcs behind Harry
-        swingTrails: (trails) => {
+        // 5-color box-art swing arc trails: true concentric circular SVG arcs anchored in world x
+        swingTrails: (trails, camX = 0) => {
           if (!trails.length) return "";
           const { colors, bandW } = SWING_ARC;
           const half = (colors.length * bandW) / 2;
@@ -3744,8 +3782,10 @@
             const aStart = Math.min(tr.a0, tr.a1);
             const aEnd = Math.max(tr.a0, tr.a1);
             if ((aEnd - aStart) * tr.r < 1.0) continue;
+            const scx = wrapDelta(tr.wx, camX);
+            if (scx < -260 || scx > 580) continue;
             const pt = (r, a) =>
-              `${n2(tr.cx + r * Math.sin(a))} ${n2(tr.cy + r * Math.cos(a))}`;
+              `${n2(scx + r * Math.sin(a))} ${n2(tr.cy + r * Math.cos(a))}`;
             let bands = "";
             for (let i = 0; i < colors.length; i++) {
               const r0 = tr.r - half + i * bandW;
@@ -4250,20 +4290,24 @@
         collected: new Set(),
         deathTicks: 0,
         deathCause: "",
-        popups: [], // { x, y, text, color, life }
-        swingTrails: [], // { cx, cy, r, a0, a1, dir, active, opacity }
+        popups: [], // { wx, y, text, life, under }
+        swingTrails: [], // { wx, cy, r, a0, a1, dir, active, opacity }
         clock: performance.now(),
       };
 
-      const roomState = {
-        objX: 124,
-        scorpionX: 160,
-        scorpionDir: -1,
+      // Unified 1:1 continuous camera across the 255-room circular world ring
+      const cam = {
+        x: 0,
+      };
+      const world = {
+        logs: [], // { wx, turn }
+        logSpawners: new Map(), // roomIdx -> { nextSpawn }
+        scorpions: new Map(), // roomIdx -> { x, homeX, dir }
         quicksandOpen: 1,
       };
 
       const run = {
-        x: 40,
+        x: 40, // unified world x in [0, WORLD_W) for both surface & tunnel
         face: 1,
         moving: false,
         step: 0,
@@ -4272,6 +4316,7 @@
         jumpDir: 0,
         base: 0,
         swing: false,
+        vineRoom: 0,
         dropped: false,
         under: false,
         fall: -1,
@@ -4284,26 +4329,31 @@
         ladderPushCD: 0,
       };
 
+      const currentRoomIdx = () => roomIdxAt(run.x);
+      const harryScreenX = () => wrapDelta(run.x, cam.x);
+
       function addScore(delta) {
         game.score = Math.max(0, game.score + delta);
       }
 
-      function addPopup(x, y, text) {
-        game.popups.push({ x, y, text, life: 48 });
+      function addPopup(wx, y, text) {
+        game.popups.push({ wx, y, text, life: 48 });
       }
 
-      function swingArcAngle(frame, flip, cx, cy) {
-        const [bx, by] = swingPlace(frame, flip).at(...RUN_SWING.body);
+      function swingArcAngle(frame, flip, cx, cy, vx) {
+        const [bx, by] = swingPlace(frame, flip, vx).at(...RUN_SWING.body);
         return Math.atan2(bx - cx, by - cy);
       }
 
-      function startSwingTrail(frame, flip) {
+      function startSwingTrail(frame, flip, vineRoom) {
         releaseSwingTrails();
-        const cx = VINE.x + (flip ? -SWING_ARC.cxOff : SWING_ARC.cxOff);
+        const vineWX = vineRoom * ROOM_W + VINE.x;
+        const wx = wrapX(vineWX + (flip ? -SWING_ARC.cxOff : SWING_ARC.cxOff));
         const cy = SWING_ARC.cy;
-        const a = swingArcAngle(frame, flip, cx, cy);
+        const localCX = VINE.x + (flip ? -SWING_ARC.cxOff : SWING_ARC.cxOff);
+        const a = swingArcAngle(frame, flip, localCX, cy, VINE.x);
         game.swingTrails.push({
-          cx,
+          wx,
           cy,
           r: SWING_ARC.r,
           a0: a,
@@ -4318,10 +4368,11 @@
         const tr = game.swingTrails.find((t) => t.active);
         const dir = vineTurning(frame);
         if (!tr || dir !== tr.dir) {
-          startSwingTrail(frame, flip);
+          startSwingTrail(frame, flip, run.vineRoom);
           return;
         }
-        tr.a1 = swingArcAngle(frame, flip, tr.cx, tr.cy);
+        const localCX = VINE.x + (flip ? -SWING_ARC.cxOff : SWING_ARC.cxOff);
+        tr.a1 = swingArcAngle(frame, flip, localCX, tr.cy, VINE.x);
       }
 
       function releaseSwingTrails() {
@@ -4330,19 +4381,45 @@
         }
       }
 
-      function enterRoom(byte) {
-        game.byte = ((byte % 256) + 256) % 256;
-        roomState.objX = 124;
-        roomState.scorpionX = 160;
-        roomState.scorpionDir = run.x >= 160 ? 1 : -1;
+      function syncCurrentByte() {
+        const r = currentRoomIdx();
+        const b = rooms[r];
+        if (b !== game.byte) {
+          game.byte = b;
+          updateFooter();
+        }
+      }
+
+      function updateCamera(snap = false) {
+        const look = run.face >= 0 ? 112 : 208;
+        const target = wrapX(run.x - look);
+        if (snap) {
+          cam.x = target;
+        } else {
+          cam.x = wrapX(cam.x + wrapDelta(target, cam.x) * 0.11);
+          const sx = wrapDelta(run.x, cam.x);
+          if (sx < 48) cam.x = wrapX(run.x - 48);
+          else if (sx > 272) cam.x = wrapX(run.x - 272);
+        }
+      }
+
+      function warpToRoom(roomIdx, localX = 40) {
+        const r = wrapRoom(roomIdx);
+        resetHarry(r * ROOM_W + localX, false, 0);
+        world.logs = [];
+        world.logSpawners.clear();
+        world.scorpions.clear();
         game.swingTrails = [];
         SFX.stopVine();
+        cam.x = wrapX(r * ROOM_W);
+        game.byte = rooms[r];
+        seedVisibleLogSpawners();
         updateFooter();
       }
 
-      function resetHarry(x = 40, under = false, respawn = 0) {
+      function resetHarry(wx = 40, under = false, respawn = 0) {
         Object.assign(run, {
-          x,
+          x: wrapX(wx),
           face: 1,
           moving: false,
           step: 0,
@@ -4351,6 +4428,7 @@
           jumpDir: 0,
           base: 0,
           swing: false,
+          vineRoom: roomIdxAt(wx),
           dropped: false,
           under,
           fall: -1,
@@ -4365,6 +4443,7 @@
       }
 
       function startNewGame(startByte = SEED) {
+        const r = Math.max(0, (roomOf.get(startByte) || 1) - 1);
         game.status = "ready";
         game.frameCnt = 0;
         game.score = 2000;
@@ -4380,8 +4459,7 @@
         input.wantJump = false;
         input.jumpBuf = 0;
         input.wantDrop = false;
-        resetHarry(40, false, 0);
-        enterRoom(startByte);
+        warpToRoom(r, 40);
         updateButtons();
         paint();
       }
@@ -4398,27 +4476,137 @@
         SFX.death();
       }
 
-      function getObjectXs(d, objX) {
-        const rolling = d.objectType < 4;
+      function pondOpenFor(d) {
+        if (d.ladder) return 0;
+        if (!d.shifting) return 1;
+        if (
+          run.sinking >= 0 ||
+          (game.status === "dying" && game.deathCause === "pit")
+        )
+          return world.quicksandOpen;
+        const k = quicksandIndex(game.frameCnt + 192);
+        const open = [1, 0.875, 0.75, 0.5, 0.125, 0][Math.min(k, 5)];
+        world.quicksandOpen = open;
+        return open;
+      }
+
+      // Rooms whose [0..320] span overlaps the viewport (plus margin)
+      function visibleRooms() {
+        const base = Math.floor(cam.x / ROOM_W);
         const out = [];
-        for (const off of COPIES[d.objectType]) {
-          const x = (objX + off) % 160;
-          out.push(2 * x + 8);
-          if (x > 146 && rolling) out.push(2 * (x - 160) + 8);
+        for (let dr = -1; dr <= 2; dr++) {
+          const r = wrapRoom(base + dr);
+          const sx = wrapDelta(r * ROOM_W, cam.x);
+          if (sx > -ROOM_W - 40 && sx < ROOM_W + 40) {
+            out.push({ r, sx, d: roomData(r) });
+          }
         }
         return out;
       }
 
-      function currentPondOpen(d) {
-        if (d.ladder) return 0;
-        if (!d.shifting) return 1;
-        // Freeze quicksand while sinking into it, as in pitfall.asm.txt
-        if (run.sinking >= 0 || (game.status === "dying" && game.deathCause === "pit"))
-          return roomState.quicksandOpen;
-        const k = quicksandIndex(game.frameCnt + 192);
-        const open = [1, 0.875, 0.75, 0.5, 0.125, 0][Math.min(k, 5)];
-        roomState.quicksandOpen = open;
-        return open;
+      function seedVisibleLogSpawners() {
+        const centerR = roomIdxAt(cam.x + ROOM_W / 2);
+        for (let dr = -1; dr <= 2; dr++) {
+          const r = wrapRoom(centerR + dr);
+          const d = roomData(r);
+          if (d.hazard && d.objectType < 4 && !world.logSpawners.has(r)) {
+            for (const off of COPIES[d.objectType]) {
+              const wx = wrapX(r * ROOM_W + 256 + 2 * off);
+              if (!world.logs.some((l) => Math.abs(wrapDelta(l.wx, wx)) < 16)) {
+                world.logs.push({ wx, turn: 0 });
+              }
+            }
+            world.logSpawners.set(r, { nextSpawn: game.frameCnt + 320 });
+          }
+        }
+      }
+
+      function updateRollingLogs() {
+        const centerWX = wrapX(cam.x + ROOM_W / 2);
+        const centerR = roomIdxAt(centerWX);
+
+        // Ensure nearby rolling-log rooms spawn periodic waves
+        const activeRooms = new Set();
+        for (let dr = -1; dr <= 2; dr++) {
+          const r = wrapRoom(centerR + dr);
+          activeRooms.add(r);
+          const d = roomData(r);
+          if (!d.hazard || d.objectType >= 4) continue;
+          const sp = world.logSpawners.get(r);
+          if (!sp) {
+            for (const off of COPIES[d.objectType]) {
+              const wx = wrapX(r * ROOM_W + 256 + 2 * off);
+              if (!world.logs.some((l) => Math.abs(wrapDelta(l.wx, wx)) < 16)) {
+                world.logs.push({ wx, turn: 0 });
+              }
+            }
+            world.logSpawners.set(r, { nextSpawn: game.frameCnt + 320 });
+          } else if (game.frameCnt >= sp.nextSpawn) {
+            // Spawn smoothly off the right edge if this room is currently on screen
+            const roomSpawn = wrapX(r * ROOM_W + 256);
+            const sx = wrapDelta(roomSpawn, cam.x);
+            const baseWX =
+              sx < ROOM_W + 18 ? wrapX(cam.x + ROOM_W + 18) : roomSpawn;
+            for (const off of COPIES[d.objectType]) {
+              const wx = wrapX(baseWX + 2 * off);
+              if (!world.logs.some((l) => Math.abs(wrapDelta(l.wx, wx)) < 16)) {
+                world.logs.push({ wx, turn: 0 });
+              }
+            }
+            sp.nextSpawn = game.frameCnt + 320;
+          }
+        }
+        // Drop faraway spawners so rooms re-seed cleanly when revisited
+        for (const r of world.logSpawners.keys()) {
+          if (!activeRooms.has(r)) world.logSpawners.delete(r);
+        }
+
+        // Advance active rolling logs (1 canvas unit/tick left, despawn far offscreen)
+        for (let i = world.logs.length - 1; i >= 0; i--) {
+          const log = world.logs[i];
+          log.wx = wrapX(log.wx - 1.0);
+          log.turn -= 6;
+          if (Math.abs(wrapDelta(log.wx, centerWX)) > 580) {
+            world.logs.splice(i, 1);
+          }
+        }
+      }
+
+      function updateScorpions() {
+        const roomsVis = visibleRooms();
+        const activeRooms = new Set();
+        const wallXs = [];
+        for (const { r, d } of roomsVis) {
+          activeRooms.add(r);
+          if (d.ladder) {
+            wallXs.push(r * ROOM_W + 2 * (d.wallRight ? 136 : 17));
+          } else if (!world.scorpions.has(r)) {
+            const hx = r * ROOM_W + 160;
+            world.scorpions.set(r, { x: hx, homeX: hx, dir: -1 });
+          }
+        }
+        const camMid = wrapX(cam.x + ROOM_W / 2);
+        for (const [r, sc] of world.scorpions) {
+          if (
+            !activeRooms.has(r) &&
+            Math.abs(wrapDelta(sc.x, camMid)) > 640
+          ) {
+            world.scorpions.delete(r);
+            continue;
+          }
+          const dx = wrapDelta(run.x, sc.x);
+          if (Math.abs(dx) > 1) sc.dir = dx >= 0 ? 1 : -1;
+          if (Math.abs(dx) > SCORPION_SPEED && Math.abs(dx) < 420) {
+            const nextX = wrapX(sc.x + Math.sign(dx) * SCORPION_SPEED);
+            const tethered = Math.abs(wrapDelta(nextX, sc.homeX)) <= 400;
+            const blocked = wallXs.some((wx) => {
+              const d0 = wrapDelta(sc.x, wx);
+              const d1 = wrapDelta(nextX, wx);
+              return (d0 <= -12 && d1 > -12) || (d0 >= 26 && d1 < 26);
+            });
+            if (tethered && !blocked) sc.x = nextX;
+          }
+        }
       }
 
       const runGround = () => {
@@ -4457,7 +4645,6 @@
 
       // ================================================================ 60 HZ SIMULATION TICK
       function stepTick() {
-        // Update floating score popups even during death pause
         for (let i = game.popups.length - 1; i >= 0; i--) {
           game.popups[i].y -= 0.25;
           if (--game.popups[i].life <= 0) game.popups.splice(i, 1);
@@ -4471,15 +4658,20 @@
               updateButtons();
             } else {
               const fromUnder = run.under;
+              const r = roomIdxAt(run.x);
               resetHarry(
-                40,
+                r * ROOM_W + 40,
                 fromUnder,
                 fromUnder ? RESPAWN_UNDER_TICKS : RESPAWN_SURFACE_TICKS,
               );
               if (fromUnder) {
-                roomState.scorpionX = 160;
-                roomState.scorpionDir = -1;
+                const sc = world.scorpions.get(r);
+                if (sc) {
+                  sc.x = r * ROOM_W + 160;
+                  sc.dir = -1;
+                }
               }
+              updateCamera(true);
               game.status = "playing";
             }
           }
@@ -4494,8 +4686,6 @@
           return;
         }
 
-        const d = decode(game.byte);
-
         // Advance frame counter & 20:00 countdown timer
         game.frameCnt++;
         if (--game.timerTicks <= 0) {
@@ -4508,11 +4698,6 @@
           }
         }
 
-        // Advance rolling logs (1 Atari px every 2nd frame = 1 canvas unit/tick)
-        if (d.hazard && d.objectType < 4 && (game.frameCnt & 1) === 0) {
-          roomState.objX = roomState.objX <= 0 ? 159 : roomState.objX - 1;
-        }
-
         // Fade out released swing-arc trails
         for (let i = game.swingTrails.length - 1; i >= 0; i--) {
           const tr = game.swingTrails[i];
@@ -4522,31 +4707,20 @@
           }
         }
 
-        // Advance scorpion toward Harry (exact Atari AI: tracks Harry's x at 0.25 canvas units/tick)
-        if (!d.ladder) {
-          const dx = run.x - roomState.scorpionX;
-          if (Math.abs(dx) > 1) {
-            roomState.scorpionDir = dx >= 0 ? 1 : -1;
-          }
-          if (Math.abs(dx) > SCORPION_SPEED) {
-            roomState.scorpionX = Math.max(
-              16,
-              Math.min(304, roomState.scorpionX + Math.sign(dx) * SCORPION_SPEED),
-            );
-          }
-        }
+        updateRollingLogs();
+        updateScorpions();
 
-        // Buffer jump presses for 4 ticks so pressing Space just before landing feels responsive
         if (input.wantJump) input.jumpBuf = 4;
         else if (input.jumpBuf > 0) input.jumpBuf--;
 
-        // 0. Respawn drop-in from canopy / tunnel ceiling
+        // 0. Respawn drop-in
         if (run.respawn > 0) {
           run.respawn--;
           run.moving = false;
           input.wantJump = false;
           input.jumpBuf = 0;
           input.wantDrop = false;
+          updateCamera();
           return;
         }
 
@@ -4556,9 +4730,7 @@
           run.moving = false;
           input.wantJump = false;
           input.wantDrop = false;
-          if (run.sinking >= SINK_TICKS) {
-            killHarry("pit");
-          }
+          if (run.sinking >= SINK_TICKS) killHarry("pit");
           return;
         }
 
@@ -4576,6 +4748,7 @@
           if (run.fall >= RUN_FALL.ticks) {
             run.fall = -1;
             run.under = true;
+            updateFooter();
           }
           return;
         }
@@ -4593,22 +4766,21 @@
 
         // 3. Climbing ladder
         if (run.climb) {
+          const r = roomIdxAt(run.x);
+          const d = roomData(r);
           if (!d.ladder) {
-            run.under = run.climb > (RUN_LADDER.top + RUN_LADDER.bottom) / 2;
             run.climb = 0;
           } else {
-            // Rolling log passing over the hole pushes Harry down the ladder & deducts points
             run.stumble = false;
             if (run.ladderPushCD > 0) run.ladderPushCD--;
-            if (
-              d.hazard &&
-              d.objectType < 6 &&
-              run.climb <= RUN_LADDER.top + 2
-            ) {
-              const xs = getObjectXs(d, roomState.objX);
-              if (
-                xs.some((cx) => Math.abs(RUN_LADDER.x - cx) < HIT.harryHalfW + HIT.logHalfW)
-              ) {
+            const ladderWX = r * ROOM_W + RUN_LADDER.x;
+            if (run.climb <= RUN_LADDER.top + 2) {
+              const hitLog = world.logs.some(
+                (l) =>
+                  Math.abs(wrapDelta(ladderWX, l.wx)) <
+                  HIT.harryHalfW + HIT.logHalfW,
+              );
+              if (hitLog) {
                 run.stumble = true;
                 addScore(-1);
                 SFX.stumble();
@@ -4637,58 +4809,58 @@
               if (run.climb >= RUN_LADDER.bottom) {
                 run.climb = 0;
                 run.under = true;
+                updateFooter();
               }
             }
           }
           input.wantJump = false;
           input.wantDrop = false;
           run.moving = false;
+          updateCamera();
           return;
         }
 
         // 4. Mount ladder from surface (Down) or tunnel (Up)
-        const atLadder =
-          d.ladder &&
-          run.jump < 0 &&
-          !run.swing &&
-          Math.abs(run.x - RUN_LADDER.x) <= RUN_LADDER.reach;
-        if (atLadder && (run.under ? vert < 0 : vert > 0)) {
-          run.climb = run.under ? RUN_LADDER.bottom - 1 : RUN_LADDER.top + 1;
-          run.under = false;
-          run.x = RUN_LADDER.x;
-          run.rung = 0;
-          run.stumble = false;
-          run.stumbleLock = false;
-          input.wantJump = false;
-          input.wantDrop = false;
-          run.moving = false;
-          return;
+        if (run.jump < 0 && !run.swing) {
+          const r = roomIdxAt(run.x);
+          const d = roomData(r);
+          const lx = wrapX(run.x) - r * ROOM_W;
+          const atLadder =
+            d.ladder && Math.abs(lx - RUN_LADDER.x) <= RUN_LADDER.reach;
+          if (atLadder && (run.under ? vert < 0 : vert > 0)) {
+            run.climb = run.under ? RUN_LADDER.bottom - 1 : RUN_LADDER.top + 1;
+            run.under = false;
+            run.x = wrapX(r * ROOM_W + RUN_LADDER.x);
+            run.rung = 0;
+            run.stumble = false;
+            run.stumbleLock = false;
+            input.wantJump = false;
+            input.wantDrop = false;
+            run.moving = false;
+            updateFooter();
+            return;
+          }
         }
 
         // 5. Swinging on vine (immune to ground hazards)
-        const vine = d.vine && !run.under;
         if (run.swing) {
           run.stumble = false;
           run.stumbleLock = false;
-          if (!vine) {
-            run.swing = false;
-            releaseSwingTrails();
-            SFX.stopVine();
-          } else if (input.wantDrop || input.wantJump) {
-            // Measure height from Harry's swinging boots rather than his reclined torso
-            // (reclining on the right upswing drops his torso y while his boots are high),
-            // and launch into the upper arc of JumpTab for an Atari-faithful forward dismount.
+          const vineWX = run.vineRoom * ROOM_W + VINE.x;
+          const [bx] = swingPlace(game.frameCnt, run.face < 0, vineWX).at(
+            ...RUN_SWING.body,
+          );
+          run.x = wrapX(bx);
+          if (input.wantDrop || input.wantJump) {
             updateSwingTrail(game.frameCnt, run.face < 0);
             releaseSwingTrails();
             SFX.stopVine();
-            const sp = swingPlace(game.frameCnt, run.face < 0);
-            const [bx] = sp.at(...RUN_SWING.body);
+            const sp = swingPlace(game.frameCnt, run.face < 0, vineWX);
             const [, fy] = sp.at(...RUN_SWING.feet);
             const up = Math.max(1.5, RUN_LINE - RUN_LEAP_FEET_UP - fy);
             run.swing = false;
             run.jumpDir = vineTurning(game.frameCnt);
             run.face = run.jumpDir;
-            run.x = bx;
             run.dropped = true;
             run.leap = runLeapFrom(run.step);
             run.jump = 11;
@@ -4700,22 +4872,22 @@
           input.wantJump = false;
           input.wantDrop = false;
           run.moving = false;
+          updateCamera();
+          syncCurrentByte();
           return;
         }
 
-        // 6. Normal movement & jumping (respect rolling-log stumble lock on ground)
+        // 6. Normal movement & jumping (unified 1:1 world x)
         const x0 = run.x;
         const dir = run.jump < 0 && run.stumbleLock ? 0 : rawDir;
         const canJump = !run.stumble && !run.stumbleLock;
 
         if (run.jump >= 0) {
-          // 2-frame Atari steering grace (pitfall.asm.txt): pressing Left/Right right after
-          // jumping from a standstill turns it into a directional jump.
           if (run.jump <= 2 && run.jumpDir === 0 && !run.dropped && dir !== 0) {
             run.jumpDir = dir;
             run.face = dir;
           }
-          run.x += run.jumpDir * RUN_SPEED;
+          run.x = wrapX(run.x + run.jumpDir * RUN_SPEED);
           run.jump++;
           if (run.dropped && run.jump > RUN_JUMP_TICKS) {
             run.jump = RUN_JUMP_TICKS;
@@ -4726,25 +4898,36 @@
             run.dropped = false;
             run.base = 0;
             run.step = (run.leap + 1) * RUN_TICKS;
-          } else if (vine && !run.dropped) {
-            const ang = vineAngle(game.frameCnt),
-              top = runGround() - (RUN_TALLEST * RUN_HEIGHT) / 494 - runLift();
-            for (let len = vineLength(game.frameCnt), r = len / 2; r <= len; r++) {
-              const [vx, vy] = vinePoint(ang, r);
-              if (
-                Math.abs(vx - run.x) <= RUN_CATCH.halfWidth &&
-                vy >= top &&
-                vy <= top + RUN_CATCH.depth
-              ) {
-                run.swing = true;
-                run.jump = -1;
-                run.stumble = false;
-                run.stumbleLock = false;
-                input.jumpBuf = 0;
-                if (run.jumpDir) run.face = run.jumpDir;
-                startSwingTrail(game.frameCnt, run.face < 0);
-                SFX.vine();
-                break;
+          } else if (!run.under && !run.dropped) {
+            // Check catch against any nearby room's vine
+            const ang = vineAngle(game.frameCnt);
+            const len = vineLength(game.frameCnt);
+            const top = runGround() - (RUN_TALLEST * RUN_HEIGHT) / 494 - runLift();
+            const baseR = roomIdxAt(run.x);
+            let caught = false;
+            for (let dr = -1; dr <= 1 && !caught; dr++) {
+              const vr = wrapRoom(baseR + dr);
+              if (!roomData(vr).vine) continue;
+              const vineWX = vr * ROOM_W + VINE.x;
+              for (let r = len / 2; r <= len; r++) {
+                const [vx, vy] = vinePoint(ang, r, vineWX);
+                if (
+                  Math.abs(wrapDelta(vx, run.x)) <= RUN_CATCH.halfWidth &&
+                  vy >= top &&
+                  vy <= top + RUN_CATCH.depth
+                ) {
+                  run.swing = true;
+                  run.vineRoom = vr;
+                  run.jump = -1;
+                  run.stumble = false;
+                  run.stumbleLock = false;
+                  input.jumpBuf = 0;
+                  if (run.jumpDir) run.face = run.jumpDir;
+                  startSwingTrail(game.frameCnt, run.face < 0, vr);
+                  SFX.vine();
+                  caught = true;
+                  break;
+                }
               }
             }
           }
@@ -4757,11 +4940,11 @@
           SFX.jump();
           if (dir) {
             run.face = dir;
-            run.x += dir * RUN_SPEED;
+            run.x = wrapX(run.x + dir * RUN_SPEED);
           }
         } else if (dir) {
           run.face = dir;
-          run.x += dir * RUN_SPEED;
+          run.x = wrapX(run.x + dir * RUN_SPEED);
           run.step++;
         }
 
@@ -4769,80 +4952,75 @@
         input.wantDrop = false;
         run.moving = dir !== 0;
 
-        // 7. Brick wall collision underground (also bounces mid-jump, as in pitfall.asm.txt)
-        if (run.under && d.ladder) {
-          const wall = 2 * (d.wallRight ? 136 : 17),
-            near = wall - RUN_WALL_GAP,
-            far = wall + 14 + RUN_WALL_GAP;
-          if (x0 <= near && run.x > near) {
-            run.x = near;
-            if (run.jump >= 0 && run.jumpDir > 0) run.jumpDir = -1;
-            SFX.wall();
-          }
-          if (x0 >= far && run.x < far) {
-            run.x = far;
-            if (run.jump >= 0 && run.jumpDir < 0) run.jumpDir = 1;
-            SFX.wall();
+        // 7. Brick wall collision underground across nearby rooms
+        if (run.under) {
+          const baseR = roomIdxAt(run.x);
+          for (let dr = -1; dr <= 1; dr++) {
+            const r = wrapRoom(baseR + dr);
+            const d = roomData(r);
+            if (!d.ladder) continue;
+            const wall = r * ROOM_W + 2 * (d.wallRight ? 136 : 17);
+            const d0 = wrapDelta(x0, wall);
+            const d1 = wrapDelta(run.x, wall);
+            const near = -RUN_WALL_GAP;
+            const far = 14 + RUN_WALL_GAP;
+            if (d0 <= near && d1 > near) {
+              run.x = wrapX(wall + near);
+              if (run.jump >= 0 && run.jumpDir > 0) run.jumpDir = -1;
+              SFX.wall();
+            }
+            if (d0 >= far && d1 < far) {
+              run.x = wrapX(wall + far);
+              if (run.jump >= 0 && run.jumpDir < 0) run.jumpDir = 1;
+              SFX.wall();
+            }
           }
         }
 
-        // 8. Room edge transition (1 LFSR step on surface, 3 underground)
-        if (run.x > X_MAX) {
-          run.x = X_MIN;
-          run.stumble = false;
-          run.stumbleLock = false;
-          enterRoom(times(stepRight, run.under ? 3 : 1)(game.byte));
-          return;
-        }
-        if (run.x < X_MIN) {
-          run.x = X_MAX;
-          run.stumble = false;
-          run.stumbleLock = false;
-          enterRoom(times(stepLeft, run.under ? 3 : 1)(game.byte));
-          return;
-        }
+        updateCamera();
+        syncCurrentByte();
 
-        // 9. Surface holes, tar pits, swamps, quicksand & crocodiles (only when standing on ground)
+        // 8. Surface holes, tar pits, swamps, quicksand & crocodiles
         if (!run.under && run.jump < 0 && !run.swing) {
+          const r = roomIdxAt(run.x);
+          const d = roomData(r);
+          const lx = wrapX(run.x) - r * ROOM_W;
           if (d.ladder) {
-            // Landing on/beside the ladder while holding Down grabs the ladder instead of falling in
-            if (
-              vert > 0 &&
-              Math.abs(run.x - RUN_LADDER.x) <= RUN_LADDER.reach
-            ) {
+            if (vert > 0 && Math.abs(lx - RUN_LADDER.x) <= RUN_LADDER.reach) {
               run.climb = RUN_LADDER.top + 1;
-              run.x = RUN_LADDER.x;
+              run.x = wrapX(r * ROOM_W + RUN_LADDER.x);
               run.rung = 0;
               run.stumble = false;
               run.stumbleLock = false;
               return;
             }
             const hole = roomHoles(d).find(
-              ([x, w]) =>
-                run.x > x + 1 &&
-                run.x < x + w - 1 &&
+              ([hx, hw]) =>
+                lx > hx + 1 &&
+                lx < hx + hw - 1 &&
                 (RUN_FALL.ladderHole ||
-                  RUN_LADDER.x < x ||
-                  RUN_LADDER.x > x + w),
+                  RUN_LADDER.x < hx ||
+                  RUN_LADDER.x > hx + hw),
             );
             if (hole) {
               run.fall = 0;
               run.stumble = false;
               run.stumbleLock = false;
-              run.x = Math.min(
+              const clamped = Math.min(
                 hole[0] + hole[1] - RUN_FALL.fit,
-                Math.max(hole[0] + RUN_FALL.fit, run.x),
+                Math.max(hole[0] + RUN_FALL.fit, lx),
               );
+              run.x = wrapX(r * ROOM_W + clamped);
               return;
             }
           } else if (d.croco) {
             const left = 160 - 64 + HIT.pitMargin;
             const right = 160 + 64 - HIT.pitMargin;
-            if (run.x > left && run.x < right) {
+            if (lx > left && lx < right) {
               const jawsOpen = (game.frameCnt & 128) === 0;
               const [lo, hi] = jawsOpen ? HIT.crocOpen : HIT.crocClosed;
               const onSafeCroc = CROC_XS.some(
-                (cx) => run.x >= cx + lo && run.x <= cx + hi,
+                (cx) => lx >= cx + lo && lx <= cx + hi,
               );
               if (!onSafeCroc) {
                 run.sinking = 0;
@@ -4853,11 +5031,10 @@
               }
             }
           } else {
-            const open = currentPondOpen(d);
+            const open = pondOpenFor(d);
             if (open > 0) {
-              const rx = 64 * open;
-              const halfLethal = rx - HIT.pitMargin;
-              if (halfLethal > 2 && Math.abs(run.x - 160) < halfLethal) {
+              const halfLethal = 64 * open - HIT.pitMargin;
+              if (halfLethal > 2 && Math.abs(lx - 160) < halfLethal) {
                 run.sinking = 0;
                 run.stumble = false;
                 run.stumbleLock = false;
@@ -4868,16 +5045,16 @@
           }
         }
 
-        // 10. Entity collisions: scorpion (underground), treasures, logs, fire, cobra (surface)
+        // 9. Entity collisions: scorpions (underground), rolling logs, stationary hazards, treasures
         run.stumble = false;
         run.stumbleLock = false;
         const lift = runLift();
         const feetClear = runFeetClear();
 
         if (run.under) {
-          if (!d.ladder) {
+          for (const sc of world.scorpions.values()) {
             if (
-              Math.abs(run.x - roomState.scorpionX) <
+              Math.abs(wrapDelta(run.x, sc.x)) <
                 HIT.harryHalfW + HIT.scorpionHalfW &&
               feetClear < HIT.scorpionHeight
             ) {
@@ -4886,58 +5063,76 @@
             }
           }
         } else if (!run.swing) {
-          if (d.treasure) {
+          // Rolling logs (can span any room!)
+          for (const log of world.logs) {
             if (
-              !game.collected.has(game.byte) &&
-              Math.abs(run.x - 256) < HIT.harryHalfW + HIT.treasureHalfW &&
-              lift < HIT.treasureHeight
+              Math.abs(wrapDelta(run.x, log.wx)) < HIT.harryHalfW + HIT.logHalfW &&
+              feetClear < HIT.logHeight
             ) {
-              game.collected.add(game.byte);
-              const pts = TREASURE_POINTS[d.treasureId];
-              addScore(pts);
-              addPopup(256, RUN_LINE - 22, `+${pts}`);
-              updateFooter();
-              if (game.collected.size >= 32) {
-                game.status = "victory";
-                SFX.victory();
-                updateButtons();
-                return;
-              }
-              SFX.treasure(d.treasureId);
+              run.stumble = true;
+              run.stumbleLock = true;
+              addScore(-1);
+              SFX.stumble();
+              break;
             }
-          } else if (d.hazard) {
-            const xs = getObjectXs(d, roomState.objX);
-            if (d.objectType < 6) {
-              // Rolling (0..3) or stationary (4..5) logs: stumble & -1 pt/tick (never kills)
-              const rolling = d.objectType < 4;
-              for (const cx of xs) {
-                if (
-                  Math.abs(run.x - cx) < HIT.harryHalfW + HIT.logHalfW &&
-                  feetClear < HIT.logHeight
-                ) {
-                  run.stumble = true;
-                  if (rolling) run.stumbleLock = true;
-                  addScore(-1);
-                  SFX.stumble();
-                  break;
+          }
+
+          // Room-anchored surface items (treasures, stationary logs, fire, cobra)
+          const r0 = roomIdxAt(run.x);
+          for (let dr = -1; dr <= 1; dr++) {
+            const r = wrapRoom(r0 + dr);
+            const d = roomData(r);
+            const b = rooms[r];
+            if (d.treasure) {
+              const twx = r * ROOM_W + 256;
+              if (
+                !game.collected.has(b) &&
+                Math.abs(wrapDelta(run.x, twx)) <
+                  HIT.harryHalfW + HIT.treasureHalfW &&
+                lift < HIT.treasureHeight
+              ) {
+                game.collected.add(b);
+                const pts = TREASURE_POINTS[d.treasureId];
+                addScore(pts);
+                addPopup(twx, RUN_LINE - 22, `+${pts}`);
+                updateFooter();
+                if (game.collected.size >= 32) {
+                  game.status = "victory";
+                  SFX.victory();
+                  updateButtons();
+                  return;
                 }
+                SFX.treasure(d.treasureId);
               }
-            } else if (d.objectType === 6) {
-              // Fire: lethal
-              for (const cx of xs) {
+            } else if (d.hazard && d.objectType >= 4) {
+              if (d.objectType < 6) {
+                for (const lx of stationaryLogLocalXs(d.objectType)) {
+                  const lwx = r * ROOM_W + lx;
+                  if (
+                    Math.abs(wrapDelta(run.x, lwx)) <
+                      HIT.harryHalfW + HIT.logHalfW &&
+                    feetClear < HIT.logHeight
+                  ) {
+                    run.stumble = true;
+                    addScore(-1);
+                    SFX.stumble();
+                    break;
+                  }
+                }
+              } else if (d.objectType === 6) {
+                const fwx = r * ROOM_W + 256;
                 if (
-                  Math.abs(run.x - cx) < HIT.harryHalfW + HIT.fireHalfW &&
+                  Math.abs(wrapDelta(run.x, fwx)) <
+                    HIT.harryHalfW + HIT.fireHalfW &&
                   feetClear < HIT.fireHeight
                 ) {
                   killHarry("fire");
                   return;
                 }
-              }
-            } else {
-              // Cobra: lethal (hitbox centered on #snake-body, offset left of the tail)
-              for (const cx of xs) {
+              } else {
+                const cwx = r * ROOM_W + 256 + HIT.cobraOffsetX;
                 if (
-                  Math.abs(run.x - (cx + HIT.cobraOffsetX)) <
+                  Math.abs(wrapDelta(run.x, cwx)) <
                     HIT.harryHalfW + HIT.cobraHalfW &&
                   feetClear < HIT.cobraHeight
                 ) {
@@ -5013,83 +5208,95 @@
       }
 
       // ================================================================ SCENE + HUD RENDERER
-      function renderHitboxes(d, open) {
+      function renderHitboxes(roomsVis) {
         let s = `<g opacity="0.82" pointer-events="none">`;
         const box = (x1, y1, x2, y2, stroke, fill) =>
           `<rect x="${n2(x1)}" y="${n2(y1)}" width="${n2(Math.max(0.5, x2 - x1))}" height="${n2(Math.max(0.5, y2 - y1))}" fill="${fill}" stroke="${stroke}" stroke-width="0.6"/>`;
 
-        // Harry's hitbox (bottom aligns with his actual drawn boots, including jump tuck)
+        const hsx = harryScreenX();
         const groundY = runGround();
         const feetClear = runFeetClear();
         if (!run.swing) {
           const feetY = groundY - feetClear;
           const boxH = run.jump >= 0 ? 18 : 26;
           box(
-            run.x - HIT.harryHalfW,
+            hsx - HIT.harryHalfW,
             feetY - boxH,
-            run.x + HIT.harryHalfW,
+            hsx + HIT.harryHalfW,
             feetY,
             "#00f5ff",
             "rgba(0, 245, 255, 0.22)",
           );
         }
 
-        // Surface hazards / treasures / pits
-        if (d.ladder) {
-          for (const [x, w] of roomHoles(d))
-            box(x + 1, RUN_LINE - 2, x + w - 1, RUN_LINE + 4, "#ff9900", "rgba(255,153,0,0.22)");
-          // Ladder mount reach
-          box(
-            RUN_LADDER.x - RUN_LADDER.reach,
-            RUN_LINE - 3,
-            RUN_LADDER.x + RUN_LADDER.reach,
-            RUN_LINE + 2,
-            "#44ff66",
-            "rgba(68,255,102,0.12)",
-          );
-        } else if (d.croco) {
-          const left = 160 - 64 + HIT.pitMargin;
-          const right = 160 + 64 - HIT.pitMargin;
-          box(left, RUN_LINE - 2, right, RUN_LINE + 4, "#ff3344", "rgba(255,51,68,0.22)");
-          const jawsOpen = (game.frameCnt & 128) === 0;
-          const [lo, hi] = jawsOpen ? HIT.crocOpen : HIT.crocClosed;
-          for (const cx of CROC_XS)
-            box(cx + lo, RUN_LINE - 4, cx + hi, RUN_LINE + 2, "#44ff66", "rgba(68,255,102,0.35)");
-        } else if (open > 0) {
-          const half = 64 * open - HIT.pitMargin;
-          if (half > 2)
-            box(160 - half, RUN_LINE - 2, 160 + half, RUN_LINE + 4, "#ff3344", "rgba(255,51,68,0.25)");
+        // Surface rooms: holes, pits, crocs, treasures, stationary hazards
+        for (const { r, sx, d } of roomsVis) {
+          if (d.ladder) {
+            for (const [hx, hw] of roomHoles(d))
+              box(sx + hx + 1, RUN_LINE - 2, sx + hx + hw - 1, RUN_LINE + 4, "#ff9900", "rgba(255,153,0,0.22)");
+            box(
+              sx + RUN_LADDER.x - RUN_LADDER.reach,
+              RUN_LINE - 3,
+              sx + RUN_LADDER.x + RUN_LADDER.reach,
+              RUN_LINE + 2,
+              "#44ff66",
+              "rgba(68,255,102,0.12)",
+            );
+          } else if (d.croco) {
+            const left = sx + 160 - 64 + HIT.pitMargin;
+            const right = sx + 160 + 64 - HIT.pitMargin;
+            box(left, RUN_LINE - 2, right, RUN_LINE + 4, "#ff3344", "rgba(255,51,68,0.22)");
+            const jawsOpen = (game.frameCnt & 128) === 0;
+            const [lo, hi] = jawsOpen ? HIT.crocOpen : HIT.crocClosed;
+            for (const cx of CROC_XS)
+              box(sx + cx + lo, RUN_LINE - 4, sx + cx + hi, RUN_LINE + 2, "#44ff66", "rgba(68,255,102,0.35)");
+          } else {
+            const open = pondOpenFor(d);
+            if (open > 0) {
+              const half = 64 * open - HIT.pitMargin;
+              if (half > 2)
+                box(sx + 160 - half, RUN_LINE - 2, sx + 160 + half, RUN_LINE + 4, "#ff3344", "rgba(255,51,68,0.25)");
+            }
+          }
+
+          if (d.treasure && !game.collected.has(rooms[r])) {
+            box(
+              sx + 256 - HIT.treasureHalfW,
+              RUN_LINE - HIT.treasureHeight,
+              sx + 256 + HIT.treasureHalfW,
+              RUN_LINE,
+              "#44ff66",
+              "rgba(68,255,102,0.22)",
+            );
+          } else if (d.hazard && d.objectType >= 4) {
+            if (d.objectType < 6) {
+              for (const lx of stationaryLogLocalXs(d.objectType))
+                box(sx + lx - HIT.logHalfW, RUN_LINE - HIT.logHeight, sx + lx + HIT.logHalfW, RUN_LINE, "#ffaa00", "rgba(255,170,0,0.25)");
+            } else if (d.objectType === 6) {
+              box(sx + 256 - HIT.fireHalfW, RUN_LINE - HIT.fireHeight, sx + 256 + HIT.fireHalfW, RUN_LINE, "#ff3344", "rgba(255,51,68,0.28)");
+            } else {
+              const cx = sx + 256 + HIT.cobraOffsetX;
+              box(cx - HIT.cobraHalfW, RUN_LINE - HIT.cobraHeight, cx + HIT.cobraHalfW, RUN_LINE, "#ff3344", "rgba(255,51,68,0.28)");
+            }
+          }
         }
 
-        if (d.treasure && !game.collected.has(game.byte)) {
-          box(
-            256 - HIT.treasureHalfW,
-            RUN_LINE - HIT.treasureHeight,
-            256 + HIT.treasureHalfW,
-            RUN_LINE,
-            "#44ff66",
-            "rgba(68,255,102,0.22)",
-          );
-        } else if (d.hazard) {
-          const xs = getObjectXs(d, roomState.objX);
-          const isLog = d.objectType < 6;
-          const isFire = d.objectType === 6;
-          const offX = !isLog && !isFire ? HIT.cobraOffsetX : 0;
-          const hw = isLog ? HIT.logHalfW : isFire ? HIT.fireHalfW : HIT.cobraHalfW;
-          const ht = isLog ? HIT.logHeight : isFire ? HIT.fireHeight : HIT.cobraHeight;
-          const col = isLog ? "#ffaa00" : "#ff3344";
-          const fill = isLog ? "rgba(255,170,0,0.25)" : "rgba(255,51,68,0.28)";
-          for (const cx of xs)
-            box(cx + offX - hw, RUN_LINE - ht, cx + offX + hw, RUN_LINE, col, fill);
+        // Active rolling logs
+        for (const log of world.logs) {
+          const lx = wrapDelta(log.wx, cam.x);
+          if (lx < -20 || lx > 340) continue;
+          box(lx - HIT.logHalfW, RUN_LINE - HIT.logHeight, lx + HIT.logHalfW, RUN_LINE, "#ffaa00", "rgba(255,170,0,0.25)");
         }
 
-        // Underground scorpion
-        if (!d.ladder) {
-          const ugY = RUN_LINE + RUN_TUNNEL_DROP;
+        // Underground scorpions
+        const ugY = RUN_LINE + RUN_TUNNEL_DROP;
+        for (const sc of world.scorpions.values()) {
+          const sx = wrapDelta(sc.x, cam.x);
+          if (sx < -24 || sx > 344) continue;
           box(
-            roomState.scorpionX - HIT.scorpionHalfW,
+            sx - HIT.scorpionHalfW,
             ugY - HIT.scorpionHeight,
-            roomState.scorpionX + HIT.scorpionHalfW,
+            sx + HIT.scorpionHalfW,
             ugY,
             "#ff3344",
             "rgba(255,51,68,0.28)",
@@ -5100,8 +5307,8 @@
       }
 
       function renderScene() {
-        const d = decode(game.byte);
         const f = game.frameCnt;
+        const roomsVis = visibleRooms();
         const put = (cx, baseY, inner, w, h, scale = 1, flip = false) =>
           `<g style="--sw:${n2(SW / scale)}" transform="translate(${n2(cx)} ${baseY}) scale(${flip ? -scale : scale} ${scale}) translate(${-w / 2} ${-h})">${inner}</g>`;
 
@@ -5109,22 +5316,37 @@
           `<g style="--sw:${SW};--trunk:${PAL.trunk};--snake-body:${PAL.snake};--snake-stripe:${PAL.snakeLight};--snake-tongue:${PAL.snakeTongue};--snake-eye:${PAL.snakeEye}">` +
           ART.backdrop();
 
-        const [a, b] = TRUNKS[d.treePat];
-        const trunks = [a, b, 156 - b, 156 - a].map((x) => 2 * x + 4);
-        const holes = roomHoles(d);
-        for (const [x, w] of holes) s += ART.holeBack(x, w);
+        // Collect all visible surface holes (live 2.5D perspective as they scroll)
+        const allHoles = [];
+        for (const { sx, d } of roomsVis) {
+          for (const [hx, hw] of roomHoles(d)) {
+            const x = sx + hx;
+            if (x + hw < -30 || x > 350) continue;
+            allHoles.push([x, hw]);
+            s += ART.holeBack(x, hw);
+          }
+        }
 
-        if (d.ladder) {
-          s += ART.ladder(160, LADDER_TOP);
-          const wx = 2 * (d.wallRight ? 136 : 17);
-          s += ART.wallSide(d.wallRight ? wx : wx + 14);
-          s += put(
-            wx + 7,
-            WALL_BOTTOM,
-            ART.wall(WALL_BOTTOM - WALL_TOP),
-            14,
-            WALL_BOTTOM - WALL_TOP,
-          );
+        // Tunnel structures (ladders & 2.5D rotating brick walls — locked 1:1 with surface!)
+        for (const { sx, d } of roomsVis) {
+          if (!d.ladder) continue;
+          const ladX = sx + RUN_LADDER.x;
+          if (ladX > -20 && ladX < 340) {
+            s += ART.ladder(ladX, LADDER_TOP);
+          }
+          const wx = sx + 2 * (d.wallRight ? 136 : 17);
+          if (wx > -40 && wx < 360) {
+            const center = wx + 7;
+            if (center < 159.5) s += ART.wallSide(wx + 14);
+            else if (center > 160.5) s += ART.wallSide(wx);
+            s += put(
+              center,
+              WALL_BOTTOM,
+              ART.wall(WALL_BOTTOM - WALL_TOP),
+              14,
+              WALL_BOTTOM - WALL_TOP,
+            );
+          }
         }
 
         // Death blink when killed by fire/cobra/scorpion
@@ -5133,6 +5355,7 @@
           game.deathCause !== "pit" &&
           Math.floor(game.deathTicks / 6) % 2 === 0;
         const harryOpacity = dyingBlink ? 0.35 : 1;
+        const hsx = harryScreenX();
 
         const drawRunnerOnFoot = () => {
           const isStumble = run.stumble && run.jump < 0;
@@ -5149,7 +5372,7 @@
           const shakeX = isStumble ? ((f & 2) ? 0.7 : -0.7) : 0;
           const crouch = isStumble ? -4.2 : 0;
           return ART.runner(
-            run.x + shakeX,
+            hsx + shakeX,
             pose,
             runLift() + crouch,
             run.face < 0,
@@ -5159,114 +5382,160 @@
         };
 
         const climber = () =>
-          ART.runner(run.x, "climb", 0, run.climb % 2 === 1, runGround(), harryOpacity);
+          ART.runner(hsx, "climb", 0, run.climb % 2 === 1, runGround(), harryOpacity);
         const faller = () =>
-          ART.runner(run.x, RUN_STAND, 0, run.face < 0, runGround(), harryOpacity);
+          ART.runner(hsx, RUN_STAND, 0, run.face < 0, runGround(), harryOpacity);
 
-        const inShaft =
-          run.fall >= 0 ? faller : run.climb && d.ladder ? climber : null;
+        const inShaft = run.fall >= 0 ? faller : run.climb ? climber : null;
         if (inShaft) s += inShaft();
         else if (run.under) s += drawRunnerOnFoot();
 
-        s += ART.ground(holes);
-        if (d.ladder)
-          s += ART.ladder(160, LADDER_TOP, HOLE_FRONT - HOLE_DEPTH / 2);
-        for (const cx of trunks)
-          s += put(cx, 100 - TREE_LIFT, ART.tree(), 24, 62);
-
-        if (d.vine) s += ART.vine(f);
-        s += `<g transform="translate(0 ${-TREE_LIFT})">${ART.canopy(d.treePat, trunks)}</g>`;
-
-        const open = currentPondOpen(d);
-        if (!d.ladder) {
-          s += ART.pond(open, d.blue);
+        // Underground scorpions (behind the wavy earth band overhang)
+        for (const sc of world.scorpions.values()) {
+          const sx = wrapDelta(sc.x, cam.x);
+          if (sx < -30 || sx > 350) continue;
+          const dx = wrapDelta(run.x, sc.x);
           const scorpMoving =
-            game.status === "playing" &&
-            Math.abs(run.x - roomState.scorpionX) > 1;
+            game.status === "playing" && Math.abs(dx) > 1 && Math.abs(dx) < 420;
           const scorpPose = scorpMoving
             ? Math.floor(f / 8) % 2 === 0
               ? "-walk1"
               : "-walk2"
             : "";
           s += put(
-            roomState.scorpionX,
+            sx,
             n2(RUN_LINE + RUN_TUNNEL_DROP),
             ART.scorpion(scorpPose),
             20,
             13.5,
             ART_SCALE.scorpion,
-            roomState.scorpionDir < 0,
+            sc.dir < 0,
           );
         }
 
-        // When climbing a ladder or falling into a hole, draw Harry's clipped top half
-        // BEFORE ground objects so rolling logs pass in front of his head over the hole.
+        // Seamless tiling wavy ground & earth band
+        s += ART.ground(allHoles, cam.x);
+
+        // Top of visible surface ladders, trees, vines, canopy
+        const allTrunks = [];
+        for (const { sx, d } of roomsVis) {
+          if (d.ladder) {
+            const ladX = sx + RUN_LADDER.x;
+            if (ladX > -20 && ladX < 340)
+              s += ART.ladder(ladX, LADDER_TOP, HOLE_FRONT - HOLE_DEPTH / 2);
+          }
+          const [a, b] = TRUNKS[d.treePat];
+          for (const tx of [a, b, 156 - b, 156 - a]) {
+            const cx = sx + 2 * tx + 4;
+            if (cx > -24 && cx < 344) {
+              allTrunks.push(cx);
+              s += put(cx, 100 - TREE_LIFT, ART.tree(), 24, 62);
+            }
+          }
+          if (d.vine) {
+            const vx = sx + VINE.x;
+            if (vx > -80 && vx < 400) s += ART.vine(f, vx);
+          }
+        }
+        s += `<g transform="translate(0 ${-TREE_LIFT})">${ART.canopy(cam.x, allTrunks)}</g>`;
+
+        // Ponds / tar pits across visible rooms
+        for (const { sx, d } of roomsVis) {
+          if (d.ladder) continue;
+          const open = pondOpenFor(d);
+          if (open > 0 && sx + 160 > -75 && sx + 160 < 395) {
+            s += ART.pond(open, d.blue, sx + 160);
+          }
+        }
+
+        // Clipped top half when climbing/falling BEFORE ground objects so logs pass in front
         const sunkDead = game.status === "dying" && game.deathCause === "pit";
         if (inShaft && !sunkDead && run.sinking < 0) {
           const cut = n2(HOLE_FRONT - SW / 2);
           s += `<svg x="0" y="0" width="320" height="${cut}" viewBox="0 0 320 ${cut}">${inShaft()}</svg>`;
         }
 
+        // Room-anchored surface objects (crocs, treasures, stationary logs, fire, cobra)
         const BASE = 114.5;
-        if (d.croco) {
-          const jawsOpen = (f & 128) === 0;
-          for (const cx of CROC_XS)
-            s += put(cx, 111.5, ART.croc(jawsOpen), 24, 16, ART_SCALE.croc);
-        } else if (d.treasure) {
-          if (!game.collected.has(game.byte)) {
-            const alt = (f >> 3) & 1,
-              sc = ART_SCALE.object;
-            s += [
-              put(256, BASE, ART.moneyBag(), 16, 16, sc),
-              put(256, BASE, ART.bars("silver", alt), 18, 16, sc),
-              put(256, BASE, ART.bars("gold", alt), 18, 16, sc),
-              put(256, BASE, ART.ring(alt), 16, 16, sc),
-            ][d.treasureId];
+        for (const { r, sx, d } of roomsVis) {
+          if (d.croco) {
+            const jawsOpen = (f & 128) === 0;
+            for (const cx of CROC_XS) {
+              const x = sx + cx;
+              if (x > -24 && x < 344)
+                s += put(x, 111.5, ART.croc(jawsOpen), 24, 16, ART_SCALE.croc);
+            }
+          } else if (d.treasure) {
+            if (!game.collected.has(rooms[r])) {
+              const x = sx + 256;
+              if (x > -24 && x < 344) {
+                const alt = (f >> 3) & 1,
+                  sc = ART_SCALE.object;
+                s += [
+                  put(x, BASE, ART.moneyBag(), 16, 16, sc),
+                  put(x, BASE, ART.bars("silver", alt), 18, 16, sc),
+                  put(x, BASE, ART.bars("gold", alt), 18, 16, sc),
+                  put(x, BASE, ART.ring(alt), 16, 16, sc),
+                ][d.treasureId];
+              }
+            }
+          } else if (d.hazard && d.objectType >= 4) {
+            if (d.objectType < 6) {
+              for (const lx of stationaryLogLocalXs(d.objectType)) {
+                const x = sx + lx;
+                if (x > -24 && x < 344) s += ART.log(x, 0, 0);
+              }
+            } else {
+              const x = sx + 256;
+              if (x > -24 && x < 344) {
+                const icon =
+                  d.objectType === 6
+                    ? ART.fire(((f >> 3) & 1) === 1)
+                    : ART.cobra(f);
+                s += put(x, BASE, icon, 16, 16, ART_SCALE.object);
+              }
+            }
           }
-        } else {
-          const rolling = d.objectType < 4;
-          const isLog = d.objectType < 6;
-          // Subtle bounce when rolling (mirrors Atari rolling log bounce)
-          const bounce =
-            rolling && ((roomState.objX << 3) & 0x30) === 0x30 ? 0.75 : 0;
-          const turn = rolling ? -f * 6 : 0;
-          const icon = isLog
-            ? ""
-            : d.objectType === 6
-              ? ART.fire(((f >> 3) & 1) === 1)
-              : ART.cobra(f);
-          for (const cx of getObjectXs(d, roomState.objX))
-            s += isLog
-              ? ART.log(cx, turn, bounce)
-              : put(cx, BASE, icon, 16, 16, ART_SCALE.object);
         }
 
-        // 5-color box-art swing arc (drawn in front of background/pond, behind Harry)
-        s += ART.swingTrails(game.swingTrails);
+        // World-space rolling logs (live 2.5D perspective across all ground/ponds)
+        for (const log of world.logs) {
+          const lx = wrapDelta(log.wx, cam.x);
+          if (lx < -28 || lx > 348) continue;
+          const bounce =
+            ((Math.floor(log.wx / 2) << 3) & 0x30) === 0x30 ? 0.75 : 0;
+          s += ART.log(lx, log.turn, bounce);
+        }
+
+        // 5-color box-art swing arc (anchored in world space, behind Harry)
+        s += ART.swingTrails(game.swingTrails, cam.x);
 
         // Harry on the surface / swinging / sinking
         if (run.sinking >= 0) {
-          // Clip Harry at the waterline as he sinks into swamp/tar/croc jaws
           const cutY = 110.5;
-          s += `<svg x="0" y="0" width="320" height="${cutY}" viewBox="0 0 320 ${cutY}">${ART.runner(run.x, RUN_STAND, 0, run.face < 0, runGround())}</svg>`;
+          const ld = roomData(roomIdxAt(run.x));
+          s += `<svg x="0" y="0" width="320" height="${cutY}" viewBox="0 0 320 ${cutY}">${ART.runner(hsx, RUN_STAND, 0, run.face < 0, runGround())}</svg>`;
           const rippleR = 4 + (run.sinking / SINK_TICKS) * 10;
-          const rippleCol = d.blue ? PAL.waterLight : PAL.tarLight;
-          s += `<ellipse cx="${n2(run.x)}" cy="110.5" rx="${n2(rippleR)}" ry="${n2(rippleR * 0.25)}" fill="none" stroke="${rippleCol}" stroke-width="0.9" opacity="${n2(1 - run.sinking / SINK_TICKS)}"/>`;
+          const rippleCol = ld.blue ? PAL.waterLight : PAL.tarLight;
+          s += `<ellipse cx="${n2(hsx)}" cy="110.5" rx="${n2(rippleR)}" ry="${n2(rippleR * 0.25)}" fill="none" stroke="${rippleCol}" stroke-width="0.9" opacity="${n2(1 - run.sinking / SINK_TICKS)}"/>`;
         } else if (!sunkDead) {
-          if (run.swing && d.vine) {
-            s += ART.swinger(f, run.face < 0);
+          if (run.swing) {
+            const vx = wrapDelta(run.vineRoom * ROOM_W + VINE.x, cam.x);
+            s += ART.swinger(f, run.face < 0, vx);
           } else if (!inShaft && !run.under) {
             s += drawRunnerOnFoot();
           }
         }
 
-        // Floating score popups (+2000, -100)
+        // Floating score popups anchored in world coordinates
         for (const p of game.popups) {
+          const px = wrapDelta(p.wx, cam.x);
+          if (px < -20 || px > 340) continue;
           const op = Math.min(1, p.life / 16);
-          s += `<text x="${n2(p.x)}" y="${n2(p.y)}" text-anchor="middle" class="hud-popup" opacity="${n2(op)}">${p.text}</text>`;
+          s += `<text x="${n2(px)}" y="${n2(p.y)}" text-anchor="middle" class="hud-popup" opacity="${n2(op)}">${p.text}</text>`;
         }
 
-        if (showHitboxes) s += renderHitboxes(d, open);
+        if (showHitboxes) s += renderHitboxes(roomsVis);
 
         return s + "</g>";
       }
@@ -5338,7 +5607,9 @@
       function updateFooter() {
         const d = decode(game.byte);
         const r = roomOf.get(game.byte);
-        $("roomStatus").textContent = `Room ${r || "?"} / 255`;
+        $("roomStatus").textContent = run.under
+          ? `Tunnel · Room ${r || "?"} / 255`
+          : `Room ${r || "?"} / 255`;
         $("treasureStatus").textContent = `Treasures ${game.collected.size} / 32`;
         $("sceneStatus").textContent = SCENES[d.sceneType];
       }
@@ -5516,8 +5787,7 @@
         e.target.value = "";
         blurFocused();
         if (!Number.isNaN(n) && n >= 1 && n <= 255) {
-          resetHarry(40, false, 0);
-          enterRoom(rooms[n - 1]);
+          warpToRoom(n - 1, 40);
           if (game.status === "gameover" || game.status === "victory") {
             game.lives = 3;
             game.timerSec = 20 * 60;
