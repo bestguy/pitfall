@@ -3972,7 +3972,7 @@
             lp.connect(comp);
             comp.connect(ctx.destination);
           }
-          if (ctx.state === "suspended") ctx.resume().catch(() => {});
+          if (ctx.state !== "running") ctx.resume().catch(() => {});
           return ctx;
         }
 
@@ -5990,6 +5990,7 @@
         if (lower === "m") {
           e.preventDefault();
           SFX.toggleMute();
+          if (!SFX.muted) SFX.unlock();
           updateButtons();
           return;
         }
@@ -6063,6 +6064,13 @@
 
       window.addEventListener("blur", () => {
         input.left = input.right = input.up = input.down = false;
+      });
+      // Resume Web Audio on any user gesture (e.g. after starting with USB gamepad only)
+      document.addEventListener("pointerdown", () => {
+        if (!SFX.muted) SFX.unlock();
+      });
+      document.addEventListener("keydown", () => {
+        if (!SFX.muted) SFX.unlock();
       });
 
       $("scrollBtn").addEventListener("click", () => {
