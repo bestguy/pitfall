@@ -45,17 +45,19 @@
       }
       header {
         display: flex;
-        align-items: baseline;
+        align-items: flex-end;
         justify-content: space-between;
         gap: 12px;
         margin: 0 6px 10px;
       }
       h1 {
-        font-size: clamp(24px, 4vw, 38px);
-        line-height: 1;
         margin: 0;
-        color: #fff;
-        letter-spacing: 0.03em;
+        line-height: 0;
+      }
+      .logo {
+        display: block;
+        height: clamp(24px, 3.8vw, 36px);
+        width: auto;
       }
       .subtitle {
         font-size: 13px;
@@ -215,7 +217,7 @@
       }
       .overlay-title {
         font-family: "TeX Gyre Adventor", system-ui, sans-serif;
-        fill: #2a2118;
+        fill: #fffdf2;
         user-select: none;
       }
     </style>
@@ -223,7 +225,79 @@
   <body>
     <main>
       <header>
-        <h1>PITFALL!</h1>
+        <h1>
+          <!-- Inlined copy of ./logo.svg -->
+          <svg
+            class="logo"
+            viewBox="0 0 632 134"
+            role="img"
+            aria-label="PITFALL!"
+            style="
+              fill-rule: evenodd;
+              clip-rule: evenodd;
+              stroke-linejoin: round;
+              stroke-miterlimit: 2;
+            "
+          >
+            <g transform="matrix(1,0,0,1,-204.972887,-20.742089)">
+              <path
+                d="M236.75,152.363L204.973,152.363L204.973,20.742L248.576,20.742C258.385,20.742 266.646,21.765 273.356,23.811C280.066,25.858 285.859,30.01 290.734,36.269C296.421,44.093 299.265,53.572 299.265,64.706C299.265,66.903 299.009,70.363 298.497,75.087C297.053,83.724 293.269,91.134 287.145,97.318C281.022,103.501 273.597,107.436 264.87,109.121C262.282,109.302 260.108,109.475 258.348,109.64C256.587,109.806 254.707,109.941 252.706,110.046C250.705,110.152 249.087,110.204 247.853,110.204C246.62,110.204 244.769,110.144 242.301,110.024C239.834,109.903 237.983,109.843 236.75,109.843L236.75,152.363ZM237.111,81.362C237.442,81.362 238.134,81.422 239.187,81.542C240.24,81.662 241.038,81.723 241.579,81.723C249.223,81.723 255.384,80.669 260.063,78.563C264.742,76.457 267.082,72.093 267.082,65.473C267.082,59.034 264.878,54.836 260.469,52.88C256.061,50.924 250.125,49.946 242.663,49.946L237.111,49.946L237.111,81.362Z"
+                style="fill: white"
+              />
+            </g>
+            <g transform="matrix(1,0,0,1,-204.972887,-20.742089)">
+              <rect
+                x="311.107"
+                y="20.742"
+                width="31.777"
+                height="131.621"
+                style="fill: white; fill-rule: nonzero"
+              />
+            </g>
+            <g transform="matrix(1,0,0,1,-204.972887,-20.742089)">
+              <path
+                d="M408.16,152.363L375.977,152.363L375.977,51.029L351.197,51.029L351.197,20.742L432.94,20.742L432.94,51.029L408.16,51.029L408.16,152.363Z"
+                style="fill: white; fill-rule: nonzero"
+              />
+            </g>
+            <g transform="matrix(1,0,0,1,-204.972887,-20.742089)">
+              <path
+                d="M441.613,152.363L441.613,20.742L512.975,20.742L512.975,49.585L473.796,49.585L473.796,71.025L512.975,71.025L512.975,100.59L473.796,100.59L473.796,152.363L441.613,152.363Z"
+                style="fill: white; fill-rule: nonzero"
+              />
+            </g>
+            <g transform="matrix(1,0,0,1,-204.972887,-20.742089)">
+              <path
+                d="M543.876,133.134L536.835,152.363L501.718,152.363L552.362,20.742L578.632,20.742L629.276,152.363L593.798,152.363L587.118,133.134L543.876,133.134ZM578.632,106.142L565.678,63.623L552.362,106.142L578.632,106.142Z"
+                style="fill: white"
+              />
+            </g>
+            <g transform="matrix(1,0,0,1,-204.972887,-20.742089)">
+              <path
+                d="M705.069,152.363L635.557,152.363L635.557,20.742L667.74,20.742L667.74,123.52L705.069,123.52L705.069,152.363Z"
+                style="fill: white; fill-rule: nonzero"
+              />
+            </g>
+            <g transform="matrix(1,0,0,1,-204.972887,-20.742089)">
+              <path
+                d="M783.467,152.363L713.956,152.363L713.956,20.742L746.139,20.742L746.139,123.52L783.467,123.52L783.467,152.363Z"
+                style="fill: white; fill-rule: nonzero"
+              />
+            </g>
+            <g transform="matrix(1,0,0,1,-204.972887,-20.742089)">
+              <rect
+                x="800.493"
+                y="20.742"
+                width="29.971"
+                height="88.379"
+                style="fill: white; fill-rule: nonzero"
+              />
+            </g>
+            <g transform="matrix(1,0,0,1,-202.972887,-22.742089)">
+              <circle cx="814.893" cy="136.276" r="19.692" style="fill: white" />
+            </g>
+          </svg>
+        </h1>
         <span class="subtitle">Vector Edition</span>
       </header>
 
@@ -5758,15 +5832,13 @@
             game.status === "paused"
               ? ""
               : "PRESS ENTER OR SPACE TO PLAY AGAIN";
-          const cardH = game.status === "paused" ? 42 : 56;
-          const cardY = 88 - cardH / 2;
+          const titleY = game.status === "paused" ? 85 : 77;
           h +=
-            `<rect x="0" y="0" width="320" height="176" fill="rgba(28, 30, 22, 0.45)"/>` +
-            `<rect x="66" y="${cardY}" width="188" height="${cardH}" rx="10" fill="#ffff92" stroke="#2a2118" stroke-width="2.2"/>` +
-            `<text x="160" y="${cardY + 20}" text-anchor="middle" font-size="14" class="overlay-title">${title}</text>` +
-            `<text x="160" y="${cardY + 34}" text-anchor="middle" font-size="7.6" fill="#484828" class="overlay-title">${sub}</text>` +
+            `<rect x="0" y="0" width="320" height="176" fill="rgba(28, 30, 22, 0.68)"/>` +
+            `<text x="160" y="${titleY}" text-anchor="middle" font-size="16" letter-spacing="0.6" class="overlay-title">${title}</text>` +
+            `<text x="160" y="${titleY + 15}" text-anchor="middle" font-size="7.8" letter-spacing="0.4" class="overlay-title">${sub}</text>` +
             (action
-              ? `<text x="160" y="${cardY + 47}" text-anchor="middle" font-size="7" fill="#b3372f" class="overlay-title">${action}</text>`
+              ? `<text x="160" y="${titleY + 28}" text-anchor="middle" font-size="7.2" letter-spacing="0.4" class="overlay-title">${action}</text>`
               : "");
         }
 
