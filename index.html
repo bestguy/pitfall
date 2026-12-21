@@ -69,7 +69,7 @@
       /* Box-art rounded brown-and-ink frame */
       .frame-wrap {
         container-type: inline-size;
-        margin-bottom: 12px;
+        margin-bottom: 8px;
       }
       .frame {
         --band: 8px;
@@ -91,6 +91,44 @@
         touch-action: manipulation;
       }
 
+      /* Quick icon toggles immediately below frame */
+      .quick-toggles {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 6px;
+        margin: 0 6px 6px;
+      }
+      .icon-btn,
+      .icon-btn:hover,
+      .icon-btn.active {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: none;
+        padding: 4px;
+        color: var(--accent);
+        opacity: 0.9;
+        transition:
+          opacity 0.12s ease,
+          transform 0.12s ease;
+      }
+      .icon-btn:hover {
+        opacity: 1;
+        transform: scale(1.08);
+      }
+      .icon-btn:focus-visible {
+        outline: 1.5px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .icon-btn svg {
+        display: block;
+        width: 20px;
+        height: 20px;
+      }
+
       /* Compact bar below frame */
       .bar {
         display: flex;
@@ -98,10 +136,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px 14px;
-        background: rgba(28, 30, 22, 0.88);
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 9px 14px;
+        padding: 2px 6px;
         font-size: 12.5px;
       }
       .status-line {
@@ -168,9 +203,6 @@
       }
       body:not(.debug) .debug-only {
         display: none;
-      }
-      body:not(.debug) .bar {
-        justify-content: center;
       }
 
       /* Inlined artwork outline normalization (matches visualizer.html) */
@@ -2842,8 +2874,23 @@
         </div>
       </div>
 
-      <div class="bar">
-        <div class="status-line debug-only">
+      <div class="quick-toggles">
+        <button
+          id="scrollBtn"
+          class="icon-btn"
+          title="Continuous scrolling (C)"
+          aria-label="Toggle continuous scrolling"
+        ></button>
+        <button
+          id="soundBtn"
+          class="icon-btn"
+          title="Sound: On (M)"
+          aria-label="Toggle sound"
+        ></button>
+      </div>
+
+      <div class="bar debug-only">
+        <div class="status-line">
           <span id="treasureStatus">Treasures 0 / 32</span>
           <span class="dim">·</span>
           <span id="roomStatus">Room 1 / 255</span>
@@ -2851,7 +2898,7 @@
           <span id="sceneStatus">One hole, with ladder</span>
         </div>
         <div class="actions">
-          <select id="testRoom" class="debug-only" title="Jump to a room to test hazards">
+          <select id="testRoom" title="Jump to a room to test hazards">
             <option value="">Jump to room…</option>
             <option value="1">Room 1 — Stationary log &amp; ladder</option>
             <option value="2">Room 2 — 3 holes &amp; 2 rolling logs</option>
@@ -2865,17 +2912,9 @@
             <option value="44">Room 44 — Silver bars</option>
             <option value="52">Room 52 — Money bag</option>
           </select>
-          <button id="scrollBtn" title="Toggle continuous scrolling vs classic flip-screen (C)">
-            Continuous: On
-          </button>
-          <button id="soundBtn" title="Toggle sound effects (M)">
-            Sound: On
-          </button>
-          <button id="hitboxesBtn" class="debug-only" title="Toggle collision hitboxes (H)">
+          <button id="hitboxesBtn" title="Toggle collision hitboxes (H)">
             Hitboxes
           </button>
-          <button id="pauseBtn" title="Pause / Resume (P)">Pause</button>
-          <button id="restartBtn" title="Restart game (R)">Restart</button>
         </div>
       </div>
 
@@ -5874,17 +5913,28 @@
         $("sceneStatus").textContent = SCENES[d.sceneType];
       }
 
+      // Inlined Lucide toggle icons (./sound.svg, ./sound-off.svg, ./continuous.svg + Lucide gallery-horizontal for discrete screens)
+      const ICONS = {
+        soundOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>`,
+        soundOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 9a5 5 0 0 1 .95 2.293"/><path d="M19.364 5.636a9 9 0 0 1 1.889 9.96"/><path d="m2 2 20 20"/><path d="m7 7-.587.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298V11"/><path d="M9.828 4.172A.686.686 0 0 1 11 4.657v.686"/></svg>`,
+        continuous: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 8 4 4-4 4"/><path d="M2 12h20"/><path d="m6 8-4 4 4 4"/></svg>`,
+        discrete: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5v14"/><rect width="12" height="14" x="6" y="5" rx="2"/><path d="M22 5v14"/></svg>`,
+      };
+
       function updateButtons() {
-        $("scrollBtn").textContent = continuousMode
-          ? "Continuous: On"
-          : "Continuous: Off";
-        $("scrollBtn").classList.toggle("active", continuousMode);
-        $("soundBtn").textContent = SFX.muted ? "Sound: Off" : "Sound: On";
-        $("soundBtn").classList.toggle("active", !SFX.muted);
+        const sb = $("scrollBtn");
+        sb.innerHTML = continuousMode ? ICONS.continuous : ICONS.discrete;
+        sb.title = continuousMode
+          ? "Scrolling: Continuous — click or press C for classic screens"
+          : "Scrolling: Classic discrete screens (3× tunnel) — click or press C for continuous";
+        sb.setAttribute("aria-pressed", String(continuousMode));
+
+        const mb = $("soundBtn");
+        mb.innerHTML = SFX.muted ? ICONS.soundOff : ICONS.soundOn;
+        mb.title = SFX.muted ? "Sound: Off (M)" : "Sound: On (M)";
+        mb.setAttribute("aria-pressed", String(!SFX.muted));
+
         $("hitboxesBtn").classList.toggle("active", showHitboxes);
-        $("pauseBtn").textContent =
-          game.status === "paused" ? "Resume" : "Pause";
-        $("pauseBtn").classList.toggle("active", game.status === "paused");
       }
 
       function wakeFromReady() {
@@ -6030,14 +6080,6 @@
         showHitboxes = !showHitboxes;
         updateButtons();
         paint();
-      });
-      $("pauseBtn").addEventListener("click", () => {
-        blurFocused();
-        togglePause();
-      });
-      $("restartBtn").addEventListener("click", () => {
-        blurFocused();
-        startNewGame(SEED);
       });
       $("testRoom").addEventListener("change", (e) => {
         const n = parseInt(e.target.value, 10);
