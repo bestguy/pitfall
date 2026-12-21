@@ -5199,6 +5199,14 @@
           );
         }
 
+        // When climbing a ladder or falling into a hole, draw Harry's clipped top half
+        // BEFORE ground objects so rolling logs pass in front of his head over the hole.
+        const sunkDead = game.status === "dying" && game.deathCause === "pit";
+        if (inShaft && !sunkDead && run.sinking < 0) {
+          const cut = n2(HOLE_FRONT - SW / 2);
+          s += `<svg x="0" y="0" width="320" height="${cut}" viewBox="0 0 320 ${cut}">${inShaft()}</svg>`;
+        }
+
         const BASE = 114.5;
         if (d.croco) {
           const jawsOpen = (f & 128) === 0;
@@ -5236,8 +5244,7 @@
         // 5-color box-art swing arc (drawn in front of background/pond, behind Harry)
         s += ART.swingTrails(game.swingTrails);
 
-        // Harry on the surface / swinging / sinking / top half of shaft
-        const sunkDead = game.status === "dying" && game.deathCause === "pit";
+        // Harry on the surface / swinging / sinking
         if (run.sinking >= 0) {
           // Clip Harry at the waterline as he sinks into swamp/tar/croc jaws
           const cutY = 110.5;
@@ -5248,10 +5255,7 @@
         } else if (!sunkDead) {
           if (run.swing && d.vine) {
             s += ART.swinger(f, run.face < 0);
-          } else if (inShaft) {
-            const cut = n2(HOLE_FRONT - SW / 2);
-            s += `<svg x="0" y="0" width="320" height="${cut}" viewBox="0 0 320 ${cut}">${inShaft()}</svg>`;
-          } else if (!run.under) {
+          } else if (!inShaft && !run.under) {
             s += drawRunnerOnFoot();
           }
         }
