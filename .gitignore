@@ -1,0 +1,8 @@
+# Ignore local reference files, source drawings, and scratch files by default
+*
+
+# Track only the playable game, open-source font, and repo docs
+!.gitignore
+!README.md
+!index.html
+!texgyreadventor-bold.otf
