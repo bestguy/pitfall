@@ -3563,12 +3563,35 @@
       }
 
       // ================================================================ ART RENDERERS
+      const BACKDROP_SVG =
+        `<rect x="0" y="0" width="320" height="100" fill="${PAL.sky}"/>` +
+        `<rect x="0" y="100" width="320" height="62" fill="${PAL.tunnel}"/>` +
+        `<rect x="0" y="${FLOOR}" width="320" height="${176 - FLOOR}" fill="${PAL.floor}"/>` +
+        `<path d="M0 ${FLOOR}H320" fill="none" ${INK}/>`;
+
+      const MONEY_BAG_SVG =
+        // Flared ruffled top cloth
+        `<path d="M5.6 5.2 L3.7 2.2 C4.9 1.5 6.3 2.5 8.0 1.6 C9.7 2.5 11.1 1.5 12.3 2.2 L10.4 5.2 Z" fill="${PAL.sack}"/>` +
+        `<path d="M8.7 2.0 C10.0 2.5 11.1 1.6 12.1 2.2 L10.3 5.1 L8.8 5.1 Z" fill="${PAL.sackShade}"/>` +
+        `<path d="M5.6 5.2 L3.7 2.2 C4.9 1.5 6.3 2.5 8.0 1.6 C9.7 2.5 11.1 1.5 12.3 2.2 L10.4 5.2 Z" fill="none" ${INK}/>` +
+        `<path d="M6.7 4.7 L5.8 2.6 M9.3 4.7 L10.1 2.7" fill="none" ${INK_THIN}/>` +
+        // Plump stuffed sack body (flat two-tone box-art cel shading)
+        `<path d="M5.6 5.4 C2.6 6.6 1.2 10.0 1.8 12.8 C2.3 15.0 4.8 15.6 8.0 15.6 C11.2 15.6 13.7 15.0 14.2 12.8 C14.8 10.0 13.4 6.6 10.4 5.4 Z" fill="${PAL.sack}"/>` +
+        `<path d="M9.6 5.5 C12.0 6.8 13.2 9.8 12.7 12.7 C12.3 14.5 10.6 15.3 8.1 15.5 C11.3 15.6 13.7 15.0 14.2 12.8 C14.8 10.0 13.4 6.6 10.4 5.4 Z" fill="${PAL.sackShade}"/>` +
+        `<path d="M5.6 5.4 C2.6 6.6 1.2 10.0 1.8 12.8 C2.3 15.0 4.8 15.6 8.0 15.6 C11.2 15.6 13.7 15.0 14.2 12.8 C14.8 10.0 13.4 6.6 10.4 5.4 Z" fill="none" ${INK}/>` +
+        `<path d="M6.2 6.0 C5.6 6.9 5.3 7.6 5.2 8.2 M9.8 6.0 C10.4 6.9 10.7 7.6 10.8 8.2" fill="none" ${INK_THIN}/>` +
+        // Cinched crimson cord + hanging knot tails
+        `<path d="M10.4 5.2 C11.8 5.2 13.1 6.0 13.7 7.2 L12.3 7.7 C11.8 6.8 11.1 6.1 10.1 5.9 Z" fill="${PAL.red}" ${INK}/>` +
+        `<path d="M10.1 5.5 C11.2 6.3 11.8 7.3 11.7 8.4 L10.5 8.2 C10.5 7.4 10.1 6.6 9.5 6.0 Z" fill="${PAL.redDark}" ${INK}/>` +
+        `<rect x="5.2" y="4.6" width="5.6" height="1.45" rx="0.7" fill="${PAL.red}" ${INK}/>` +
+        // Bold hand-drawn $ emblem
+        `<path d="M8.0 7.7 V14.1 M9.7 9.4 C9.5 8.5 8.8 8.2 7.9 8.2 C6.9 8.2 6.2 8.7 6.2 9.5 C6.2 10.4 7.0 10.7 8.1 10.9 C9.2 11.1 9.9 11.5 9.9 12.4 C9.9 13.3 9.0 13.8 7.9 13.8 C6.9 13.8 6.2 13.3 6.0 12.5" fill="none" stroke="${PAL.foliageDark}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+      const wallFrontCache = new Map();
+      let canopyCache = { key: "", svg: "" };
+
       const ART = {
-        backdrop: () =>
-          `<rect x="0" y="0" width="320" height="100" fill="${PAL.sky}"/>` +
-          `<rect x="0" y="100" width="320" height="62" fill="${PAL.tunnel}"/>` +
-          `<rect x="0" y="${FLOOR}" width="320" height="${176 - FLOOR}" fill="${PAL.floor}"/>` +
-          `<path d="M0 ${FLOOR}H320" fill="none" ${INK}/>`,
+        backdrop: () => BACKDROP_SVG,
 
         holeBack: (x, w) => {
           const h = holeGeom(x, w),
@@ -3610,6 +3633,8 @@
 
         // Continuous seamless canopy across world x, dipping smoothly over all visible trunks
         canopy: (camX, trunks) => {
+          const key = `${n2(camX)}|${trunks.map(n2).join(",")}`;
+          if (key === canopyCache.key) return canopyCache.svg;
           const step = 2,
             base = 37,
             amp = 6,
@@ -3630,7 +3655,9 @@
               sx + (noise(wi, 47) - 0.5) * 2 * CANOPY_LEAN * step;
             d += `L${n2(jx)} ${n2(y)}`;
           }
-          return `<path d="${d}L332 -12Z" fill="${PAL.foliage}" ${INK}/>`;
+          const svg = `<path d="${d}L332 -12Z" fill="${PAL.foliage}" ${INK}/>`;
+          canopyCache = { key, svg };
+          return svg;
         },
 
         tree: () => `<use href="#tree" x="0" y="0" width="24" height="62"/>`,
@@ -3719,6 +3746,8 @@
         },
 
         wall: (ht) => {
+          const cached = wallFrontCache.get(ht);
+          if (cached) return cached;
           const g = BRICK_GAP / 2;
           let bricks = "";
           for (let r = 0, y = ht; y > 0; r++, y -= BRICK_ROW) {
@@ -3733,10 +3762,11 @@
               bricks += `<rect x="${n2(x0)}" y="${n2(y0)}" width="${n2(x1 - x0)}" height="${n2(y1 - y0)}" fill="${PAL.brick}" ${INK}/>`;
             }
           }
-          return (
+          const svg =
             `<rect x="0" y="0" width="14" height="${ht}" fill="${PAL.mortar}" ${INK}/>` +
-            bricks
-          );
+            bricks;
+          wallFrontCache.set(ht, svg);
+          return svg;
         },
 
         wallSide: (xi) => {
@@ -3848,23 +3878,7 @@
           );
         },
 
-        moneyBag: () =>
-          // Flared ruffled top cloth
-          `<path d="M5.6 5.2 L3.7 2.2 C4.9 1.5 6.3 2.5 8.0 1.6 C9.7 2.5 11.1 1.5 12.3 2.2 L10.4 5.2 Z" fill="${PAL.sack}"/>` +
-          `<path d="M8.7 2.0 C10.0 2.5 11.1 1.6 12.1 2.2 L10.3 5.1 L8.8 5.1 Z" fill="${PAL.sackShade}"/>` +
-          `<path d="M5.6 5.2 L3.7 2.2 C4.9 1.5 6.3 2.5 8.0 1.6 C9.7 2.5 11.1 1.5 12.3 2.2 L10.4 5.2 Z" fill="none" ${INK}/>` +
-          `<path d="M6.7 4.7 L5.8 2.6 M9.3 4.7 L10.1 2.7" fill="none" ${INK_THIN}/>` +
-          // Plump stuffed sack body (flat two-tone box-art cel shading)
-          `<path d="M5.6 5.4 C2.6 6.6 1.2 10.0 1.8 12.8 C2.3 15.0 4.8 15.6 8.0 15.6 C11.2 15.6 13.7 15.0 14.2 12.8 C14.8 10.0 13.4 6.6 10.4 5.4 Z" fill="${PAL.sack}"/>` +
-          `<path d="M9.6 5.5 C12.0 6.8 13.2 9.8 12.7 12.7 C12.3 14.5 10.6 15.3 8.1 15.5 C11.3 15.6 13.7 15.0 14.2 12.8 C14.8 10.0 13.4 6.6 10.4 5.4 Z" fill="${PAL.sackShade}"/>` +
-          `<path d="M5.6 5.4 C2.6 6.6 1.2 10.0 1.8 12.8 C2.3 15.0 4.8 15.6 8.0 15.6 C11.2 15.6 13.7 15.0 14.2 12.8 C14.8 10.0 13.4 6.6 10.4 5.4 Z" fill="none" ${INK}/>` +
-          `<path d="M6.2 6.0 C5.6 6.9 5.3 7.6 5.2 8.2 M9.8 6.0 C10.4 6.9 10.7 7.6 10.8 8.2" fill="none" ${INK_THIN}/>` +
-          // Cinched crimson cord + hanging knot tails
-          `<path d="M10.4 5.2 C11.8 5.2 13.1 6.0 13.7 7.2 L12.3 7.7 C11.8 6.8 11.1 6.1 10.1 5.9 Z" fill="${PAL.red}" ${INK}/>` +
-          `<path d="M10.1 5.5 C11.2 6.3 11.8 7.3 11.7 8.4 L10.5 8.2 C10.5 7.4 10.1 6.6 9.5 6.0 Z" fill="${PAL.redDark}" ${INK}/>` +
-          `<rect x="5.2" y="4.6" width="5.6" height="1.45" rx="0.7" fill="${PAL.red}" ${INK}/>` +
-          // Bold hand-drawn $ emblem
-          `<path d="M8.0 7.7 V14.1 M9.7 9.4 C9.5 8.5 8.8 8.2 7.9 8.2 C6.9 8.2 6.2 8.7 6.2 9.5 C6.2 10.4 7.0 10.7 8.1 10.9 C9.2 11.1 9.9 11.5 9.9 12.4 C9.9 13.3 9.0 13.8 7.9 13.8 C6.9 13.8 6.2 13.3 6.0 12.5" fill="none" stroke="${PAL.foliageDark}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>`,
+        moneyBag: () => MONEY_BAG_SVG,
 
         bars: (kind, alt) => {
           const c =
@@ -4762,15 +4776,17 @@
             }
             world.logSpawners.set(r, { nextSpawn: game.frameCnt + 320 });
           } else if (game.frameCnt >= sp.nextSpawn) {
-            // Spawn smoothly off the right edge if this room is currently on screen
+            // Only spawn waves for Harry's active room or rooms ahead to the right (never behind to the left)
             const roomSpawn = wrapX(r * ROOM_W + 256);
             const sx = wrapDelta(roomSpawn, cam.x);
-            const baseWX =
-              sx < ROOM_W + 18 ? wrapX(cam.x + ROOM_W + 18) : roomSpawn;
-            for (const off of COPIES[d.objectType]) {
-              const wx = wrapX(baseWX + 2 * off);
-              if (!world.logs.some((l) => Math.abs(wrapDelta(l.wx, wx)) < 16)) {
-                world.logs.push({ wx, turn: 0 });
+            if (r === currentRoomIdx() || sx >= ROOM_W / 2) {
+              const baseWX =
+                sx < ROOM_W + 18 ? wrapX(cam.x + ROOM_W + 18) : roomSpawn;
+              for (const off of COPIES[d.objectType]) {
+                const wx = wrapX(baseWX + 2 * off);
+                if (!world.logs.some((l) => Math.abs(wrapDelta(l.wx, wx)) < 16)) {
+                  world.logs.push({ wx, turn: 0 });
+                }
               }
             }
             sp.nextSpawn = game.frameCnt + 320;
@@ -4904,16 +4920,25 @@
             } else {
               const fromUnder = run.under;
               const r = roomIdxAt(run.x);
+              const d = roomData(r);
+              // Keep clear of a left brick wall (34..48) if respawning underground in a ladder room
+              const spawnLocalX =
+                fromUnder && d.ladder && !d.wallRight ? 72 : 40;
+              const spawnWX = wrapX(r * ROOM_W + spawnLocalX);
               resetHarry(
-                r * ROOM_W + 40,
+                spawnWX,
                 fromUnder,
                 fromUnder ? RESPAWN_UNDER_TICKS : RESPAWN_SURFACE_TICKS,
               );
               if (fromUnder) {
-                const sc = world.scorpions.get(r);
-                if (sc) {
-                  sc.x = r * ROOM_W + 160;
-                  sc.dir = -1;
+                for (const [sr, sc] of world.scorpions) {
+                  if (
+                    sr === r ||
+                    Math.abs(wrapDelta(sc.x, spawnWX)) < 110
+                  ) {
+                    sc.x = sc.homeX;
+                    sc.dir = -1;
+                  }
                 }
               }
               updateCamera(true);
@@ -5898,9 +5923,14 @@
         return h;
       }
 
+      let lastHudHtml = "";
       function paint() {
         $("scene").innerHTML = renderScene();
-        $("hud").innerHTML = renderHud();
+        const hudHtml = renderHud();
+        if (hudHtml !== lastHudHtml) {
+          lastHudHtml = hudHtml;
+          $("hud").innerHTML = hudHtml;
+        }
       }
 
       function updateFooter() {
@@ -5958,9 +5988,7 @@
           return;
         }
         if (game.status === "paused") {
-          game.status = "playing";
-          game.clock = performance.now();
-          updateButtons();
+          togglePause();
           return;
         }
         wakeFromReady();
@@ -6019,7 +6047,8 @@
 
         if (
           (game.status === "gameover" || game.status === "victory") &&
-          (key === "Enter" || key === " ")
+          (key === "Enter" || key === " ") &&
+          !e.repeat
         ) {
           e.preventDefault();
           startNewGame(SEED);
@@ -6124,12 +6153,20 @@
       (function loop() {
         if (!document.hidden) {
           pollGamepad();
+          const active =
+            game.status === "playing" ||
+            game.status === "dying" ||
+            game.popups.length > 0;
           const now = performance.now();
-          const steps = Math.min(8, Math.floor((now - game.clock) * 0.06));
-          if (steps > 0) {
-            game.clock = steps >= 8 ? now : game.clock + steps / 0.06;
-            for (let i = 0; i < steps; i++) stepTick();
-            paint();
+          if (active) {
+            const steps = Math.min(8, Math.floor((now - game.clock) * 0.06));
+            if (steps > 0) {
+              game.clock = steps >= 8 ? now : game.clock + steps / 0.06;
+              for (let i = 0; i < steps; i++) stepTick();
+              paint();
+            }
+          } else {
+            game.clock = now;
           }
         } else {
           game.clock = performance.now();
