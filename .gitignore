@@ -3,6 +3,7 @@
 
 # Track only the playable game, open-source font, and repo docs
 !.gitignore
+!.nojekyll
 !README.md
 !index.html
 !texgyreadventor-bold.otf
