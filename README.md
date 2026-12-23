@@ -5,9 +5,10 @@ I owned Pitfall! for the Atari 2600, and remember wishing I could play the art f
 
 This is an unofficial, non-commercial, personal fan recreation of *Pitfall!* reimagined in vector graphics inspired by the 1982 box cover art.
 
+<img width="640" height="400" alt="sample" src="https://github.com/user-attachments/assets/3ec2545c-d47f-432e-a856-960835ef89bd" />
+
 <img width="291" height="400" alt="cover" src="https://github.com/user-attachments/assets/c246c9b4-d53b-475a-b4d9-2ca41f22c563" />
 
-<img width="640" height="400" alt="sample" src="https://github.com/user-attachments/assets/3ec2545c-d47f-432e-a856-960835ef89bd" />
 
 ## Playing
 
