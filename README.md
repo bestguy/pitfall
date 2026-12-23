@@ -1,4 +1,4 @@
-# Pitfall! — Vector Box-Art Tribute
+# Pitfall! — Cover Edition
 
 An unofficial, non-commercial personal fan recreation of *Pitfall!* reimagined in vector graphics inspired by the 1982 box cover art.
 
