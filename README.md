@@ -10,6 +10,13 @@ This is an unofficial, non-commercial, personal fan recreation of *Pitfall!* rei
 <img width="291" height="400" alt="cover" src="https://github.com/user-attachments/assets/c246c9b4-d53b-475a-b4d9-2ca41f22c563" />
 
 
+This supports two playing modes:
+
+**Continuous** - Scrolling platformer through all screens ala Super Mario.  (Note this mode does not support the 3x room skipping behavior when underground from original game).
+
+**Original** - Separate screens like the original game.
+
+
 ## Playing
 
 - **Move**: `←` / `→` or `A` / `D`
