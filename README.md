@@ -11,6 +11,7 @@ Open `index.html` in a modern browser (or serve the folder over HTTP).
 - **Ladder & Vine**: `↑` / `↓` or `W` / `S` (hold `↓` at a ladder to climb down; press `↓` or `Space` to jump off a vine)
 - **Sound / Continuous Scroll / Pause / Restart**: `M` / `C` / `P` / `R`
 - **Gamepad**: Standard & generic USB stick/d-pad + face buttons + `Start` to pause/resume
+- **Mobile / Touch**: Virtual D-pad + Jump button appear automatically on touch screens (append `?touch=1` to preview on desktop)
 
 ## Credits & Notice
 
